@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>スポット（仮称）UIモック v0.1</title>
+<style>
+/* ============================================================
+   デザイントークン（技術仕様 §4.1 / §4.2 準拠）
+   spacing: 4/8/12/16/24/32/48  radius: 12/18/24/pill
+   Featureコードに直接HEXを書かない原則のモック表現として
+   すべての色・時間をCSS変数へ集約する
+   ============================================================ */
+:root{
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  --r-control:12px; --r-card:18px; --r-media:24px; --r-pill:999px;
+  --c-canvas:#F6F7F9;
+  --c-surface:#FFFFFF;
+  --c-elevated:#FFFFFF;
+  --c-text1:#151A21;
+  --c-text2:#5B6673;
+  --c-text-on-media:#FFFFFF;
+  --c-accent:#1B7A6D;
+  --c-accent-press:#14655A;
+  --c-saved:#E86A33;
+  --c-danger:#D64545;
+  --c-warning:#C98A1B;
+  --c-success:#2E9E5B;
+  --c-line:#E4E8ED;
+  --c-scrim:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(10,14,20,.72) 100%);
+  --t-press:90ms; --t-state:160ms; --t-sheet:260ms; --t-shared:420ms; --t-signature:650ms;
+  --shadow-card:0 1px 2px rgba(16,24,40,.05),0 4px 16px rgba(16,24,40,.08);
+  --shadow-sheet:0 -8px 40px rgba(16,24,40,.18);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:"Hiragino Sans","Noto Sans JP",system-ui,-apple-system,sans-serif;
+  background:#20242B; color:var(--c-text1);
+  display:flex;align-items:center;justify-content:center;
+  min-height:100vh; padding:24px; gap:32px;
+}
+button{font-family:inherit;border:none;background:none;cursor:pointer;color:inherit}
+input,textarea{font-family:inherit}
+
+/* ==== デスクトップ用サイドパネル ==== */
+.side-panel{width:300px;color:#C9D1DC;font-size:13px;line-height:1.75}
+.side-panel h1{font-size:17px;color:#fff;margin-bottom:8px}
+.side-panel .ver{font-size:11px;color:#8B95A5;margin-bottom:16px}
+.side-panel h2{font-size:12px;color:#7FD1C5;margin:18px 0 6px;letter-spacing:.06em}
+.side-panel ul{list-style:none}
+.side-panel li{padding-left:14px;position:relative;margin-bottom:2px}
+.side-panel li::before{content:"–";position:absolute;left:0;color:#4C5666}
+.side-panel .tag{display:inline-block;font-size:10px;background:#2E3542;color:#9FB4D0;border-radius:4px;padding:1px 6px;margin-left:4px;vertical-align:1px}
+@media (max-width:900px){ .side-panel{display:none} body{padding:0} }
+
+/* ==== iPhoneフレーム ==== */
+.phone{
+  width:393px;height:820px;background:#000;border-radius:54px;padding:10px;
+  box-shadow:0 24px 80px rgba(0,0,0,.55);flex-shrink:0;position:relative;
+}
+.phone .screen-wrap{
+  width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--c-canvas);
+  position:relative;display:flex;flex-direction:column;
+}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:120px;height:30px;background:#000;border-radius:20px;z-index:400}
+@media (max-width:900px){
+  .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
+  .phone .screen-wrap{border-radius:0}
+  .notch{display:none}
+}
+
+/* ==== 画面構造 ==== */
+#screen{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:96px;scrollbar-width:none;position:relative}
+#screen::-webkit-scrollbar{display:none}
+.statusbar{height:52px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:space-between;
+  padding:0 28px 6px;font-size:14px;font-weight:600;background:transparent;position:relative;z-index:300}
+.statusbar .right{display:flex;gap:5px;align-items:center;font-size:12px}
+
+/* ==== タブバー（§11.1 5タブ） ==== */
+.tabbar{
+  position:absolute;bottom:0;left:0;right:0;z-index:250;
+  display:flex;background:rgba(255,255,255,.92);backdrop-filter:blur(20px);
+  border-top:.5px solid var(--c-line);padding:6px 4px calc(14px + env(safe-area-inset-bottom));
+}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+  font-size:10px;color:#8A94A3;padding-top:4px;min-height:44px;transition:color var(--t-state)}
+.tabbar button .ticon{font-size:21px;line-height:1;filter:grayscale(1);opacity:.55;transition:all var(--t-state)}
+.tabbar button.active{color:var(--c-accent);font-weight:700}
+.tabbar button.active .ticon{filter:none;opacity:1;transform:translateY(-1px)}
+
+/* ==== 共通部品 ==== */
+.navhead{position:sticky;top:0;z-index:200;background:rgba(246,247,249,.9);backdrop-filter:blur(16px);
+  display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);min-height:52px}
+.navhead .back{width:36px;height:36px;border-radius:var(--r-pill);background:var(--c-surface);
+  box-shadow:var(--shadow-card);font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.navhead h1{font-size:17px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.section-title{font-size:15px;font-weight:700;margin:var(--sp-5) var(--sp-4) var(--sp-3)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:var(--r-control);
+  font-size:15px;font-weight:700;transition:transform var(--t-press),opacity var(--t-press);user-select:none}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--c-accent);color:#fff}
+.btn-secondary{background:var(--c-surface);color:var(--c-text1);box-shadow:inset 0 0 0 1.5px var(--c-line)}
+.btn-danger-ghost{background:none;color:var(--c-danger);min-height:44px}
+.btn-saved{background:var(--c-saved);color:#fff}
+.btn:disabled{opacity:.4;pointer-events:none}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--c-surface);border:1px solid var(--c-line);
+  border-radius:var(--r-pill);padding:7px 14px;font-size:13px;font-weight:600;color:var(--c-text2);min-height:36px;transition:all var(--t-state)}
+.chip.on{background:var(--c-accent);border-color:var(--c-accent);color:#fff}
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;border-radius:var(--r-pill);padding:3px 9px}
+.badge.planning{background:#E7F0FB;color:#2563AC}
+.badge.active{background:#E5F6EC;color:#22824A}
+.badge.reviewing{background:#FCF1DE;color:#A8720F}
+.badge.archived{background:#ECEEF2;color:#66707E}
+.badge.canceled{background:#F6E4E4;color:#B03A3A}
+.badge.pending{background:#FCF1DE;color:#A8720F}
+.badge.published{background:#E5F6EC;color:#22824A}
+.badge.rejected{background:#F6E4E4;color:#B03A3A}
+
+/* ==== メディア（写真プレースホルダー）==== */
+.media{position:relative;overflow:hidden;border-radius:var(--r-media);background:#DDE2E8}
+.media .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.media .ph .emoji{font-size:64px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.25))}
+.media .scrim{position:absolute;inset:0;background:var(--c-scrim)}
+.media .deco{position:absolute;font-size:110px;opacity:.16;transform:rotate(-12deg)}
+.media .deco.d1{top:-24px;left:-18px}
+.media .deco.d2{bottom:-30px;right:-16px;transform:rotate(14deg)}
+.r45{aspect-ratio:4/5}  .r11{aspect-ratio:1/1}  .r169{aspect-ratio:16/9}
+
+/* ==== ホームフィード ==== */
+.searchbar{display:flex;align-items:center;gap:8px;background:var(--c-surface);border-radius:var(--r-pill);
+  min-height:46px;padding:0 var(--sp-4);box-shadow:var(--shadow-card);color:var(--c-text2);font-size:14.5px;width:100%;text-align:left}
+.feedcard{margin:0 var(--sp-4) var(--sp-5);border-radius:var(--r-media);overflow:hidden;background:var(--c-surface);box-shadow:var(--shadow-card)}
+.feedcard .media{border-radius:0}
+.feedcard .overlay{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-4);color:var(--c-text-on-media)}
+.feedcard .spotname{font-size:18px;font-weight:800;text-shadow:0 1px 8px rgba(0,0,0,.4)}
+.feedcard .meta{font-size:12px;opacity:.92;margin-top:2px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.feedcard .actionrow{display:flex;align-items:center;gap:4px;padding:10px 12px}
+.iconbtn{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--c-text2);
+  padding:8px 10px;border-radius:var(--r-control);min-height:40px;transition:all var(--t-state)}
+.iconbtn .i{font-size:19px;line-height:1}
+.iconbtn.liked{color:#E0426B}
+.iconbtn.saved{color:var(--c-saved)}
+.iconbtn:active{transform:scale(.94)}
+.savebtn-main{margin-left:auto;background:var(--c-accent);color:#fff;border-radius:var(--r-pill);
+  padding:9px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:6px;min-height:40px;transition:all var(--t-state)}
+.savebtn-main.saved{background:var(--c-saved)}
+.savebtn-main:active{transform:scale(.95)}
+
+/* ==== スポット詳細 ==== */
+.hero{position:relative;margin:0}
+.hero .media{border-radius:0 0 var(--r-media) var(--r-media)}
+.spot-head{padding:var(--sp-4)}
+.spot-head h2{font-size:22px;font-weight:800;letter-spacing:.01em}
+.spot-head .sub{color:var(--c-text2);font-size:13.5px;margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.info-card{margin:0 var(--sp-4) var(--sp-4);background:var(--c-surface);border-radius:var(--r-card);box-shadow:var(--shadow-card);overflow:hidden}
+.info-row{display:flex;gap:10px;padding:13px var(--sp-4);font-size:13.5px;border-bottom:.5px solid var(--c-line);align-items:flex-start}
+.info-row:last-child{border-bottom:none}
+.info-row .k{color:var(--c-text2);width:74px;flex-shrink:0}
+.hscroll{display:flex;gap:10px;overflow-x:auto;padding:0 var(--sp-4) var(--sp-2);scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.minicard{width:140px;flex-shrink:0}
+.minicard .media{border-radius:var(--r-card)}
+.minicard .t{font-size:12.5px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.minicard .s{font-size:11px;color:var(--c-text2)}
+
+/* ==== 疑似マップ ==== */
+.mapwrap{position:relative;background:#E9EDE7;overflow:hidden}
+.mapwrap.tall{height:520px}
+.mapwrap.mini{height:170px;border-radius:var(--r-card)}
+.map-bg{position:absolute;inset:0}
+.pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;transition:transform var(--t-state);z-index:5}
+.pin .dot{width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--c-accent);
+  box-shadow:0 3px 8px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;border:2.5px solid #fff}
+.pin .dot span{transform:rotate(45deg);font-size:13px}
+.pin.saved .dot{background:var(--c-saved);border-radius:8px;transform:none;width:28px;height:28px}
+.pin.saved .dot span{transform:none}
+.pin.outing .dot{background:#7A4FBF;width:34px;height:34px}
+.pin.sel{z-index:10;transform:translate(-50%,-100%) scale(1.25)}
+.pin.sel .dot{box-shadow:0 0 0 5px rgba(27,122,109,.25),0 4px 12px rgba(0,0,0,.35)}
+.map-topchips{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;overflow-x:auto;z-index:20;scrollbar-width:none}
+.map-topchips::-webkit-scrollbar{display:none}
+.map-topchips .chip{background:rgba(255,255,255,.95);box-shadow:var(--shadow-card);flex-shrink:0}
+.map-topchips .chip.on{background:var(--c-accent);color:#fff;border-color:var(--c-accent)}
+.areasearch{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:20;background:#fff;
+  box-shadow:var(--shadow-card);border-radius:var(--r-pill);padding:9px 16px;font-size:13px;font-weight:700;color:var(--c-accent)}
+.peekcard{position:absolute;left:12px;right:12px;bottom:96px;z-index:30;background:var(--c-surface);
+  border-radius:var(--r-card);box-shadow:var(--shadow-sheet);padding:12px;display:flex;gap:12px;
+  animation:rise var(--t-sheet) cubic-bezier(.2,.9,.3,1)}
+.peekcard .media{width:88px;height:88px;flex-shrink:0;border-radius:var(--r-control)}
+.peekcard .b{flex:1;min-width:0}
+.peekcard .t{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peekcard .s{font-size:12px;color:var(--c-text2);margin:2px 0 8px}
+.peekcard .row{display:flex;gap:6px}
+.peekcard .row .btn{min-height:36px;font-size:12.5px;padding:0 12px;flex:none}
+@keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+
+/* ==== シート／モーダル ==== */
+.sheet-veil{position:absolute;inset:0;background:rgba(12,16,22,.45);z-index:500;display:flex;align-items:flex-end;
+  animation:fadein var(--t-state)}
+.sheet{background:var(--c-surface);border-radius:var(--r-media) var(--r-media) 0 0;width:100%;max-height:86%;
+  overflow-y:auto;padding:var(--sp-2) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom));
+  animation:rise var(--t-sheet) cubic-bezier(.2,.9,.3,1)}
+.sheet .grab{width:38px;height:5px;border-radius:var(--r-pill);background:var(--c-line);margin:6px auto 14px}
+.sheet h3{font-size:18px;font-weight:800;margin-bottom:4px}
+.sheet .desc{font-size:13px;color:var(--c-text2);line-height:1.65;margin-bottom:var(--sp-4)}
+.sheet .btn{width:100%;margin-top:10px}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.center-modal{position:absolute;inset:0;background:rgba(12,16,22,.45);z-index:500;display:flex;align-items:center;justify-content:center;padding:32px;animation:fadein var(--t-state)}
+.center-modal .box{background:var(--c-surface);border-radius:var(--r-card);padding:var(--sp-5);width:100%;animation:pop var(--t-sheet) cubic-bezier(.2,.9,.3,1)}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+
+/* ==== トースト・完了演出 ==== */
+#toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%) translateY(20px);z-index:600;
+  background:rgba(21,26,33,.92);color:#fff;font-size:13px;font-weight:600;padding:11px 18px;border-radius:var(--r-pill);
+  opacity:0;pointer-events:none;transition:all var(--t-sheet);max-width:85%;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.commit-pop{position:absolute;z-index:650;left:50%;top:42%;transform:translate(-50%,-50%);pointer-events:none;
+  font-size:64px;animation:commit var(--t-signature) cubic-bezier(.2,.9,.3,1) forwards}
+@keyframes commit{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}30%{transform:translate(-50%,-50%) scale(1.15);opacity:1}60%{transform:translate(-50%,-50%) scale(1)}100%{transform:translate(-50%,-50%) scale(.9);opacity:0}}
+
+/* ==== リスト・保存 ==== */
+.seg{display:flex;background:#E9EDF1;border-radius:var(--r-control);padding:3px;margin:0 var(--sp-4) var(--sp-4)}
+.seg button{flex:1;min-height:38px;border-radius:9px;font-size:13.5px;font-weight:700;color:var(--c-text2);transition:all var(--t-state)}
+.seg button.on{background:#fff;color:var(--c-text1);box-shadow:var(--shadow-card)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 var(--sp-4)}
+.gridcard .media{border-radius:var(--r-card)}
+.gridcard .t{font-size:13px;font-weight:700;margin-top:6px;line-height:1.35}
+.gridcard .s{font-size:11px;color:var(--c-text2);margin-top:1px}
+.listrow{display:flex;gap:12px;align-items:center;background:var(--c-surface);border-radius:var(--r-card);
+  padding:12px;margin:0 var(--sp-4) 10px;box-shadow:var(--shadow-card);text-align:left;width:calc(100% - 32px)}
+.listrow .media{width:64px;height:64px;flex-shrink:0;border-radius:var(--r-control)}
+.listrow .b{flex:1;min-width:0}
+.listrow .t{font-size:14.5px;font-weight:700}
+.listrow .s{font-size:12px;color:var(--c-text2);margin-top:2px;line-height:1.5}
+.listrow .chev{color:#B9C1CC;font-size:18px}
+
+/* ==== 空状態 / StateCanvas（UI-001, 付録B）==== */
+.state-canvas{text-align:center;padding:56px 32px}
+.state-canvas .art{font-size:56px;margin-bottom:14px}
+.state-canvas .t{font-size:16px;font-weight:800;margin-bottom:6px}
+.state-canvas .d{font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:18px}
+.state-canvas .btn{display:inline-flex;padding:0 24px}
+
+/* ==== お出かけ ==== */
+.outing-card{background:var(--c-surface);border-radius:var(--r-card);box-shadow:var(--shadow-card);
+  margin:0 var(--sp-4) 12px;padding:var(--sp-4);text-align:left;width:calc(100% - 32px)}
+.outing-card .top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.outing-card h4{font-size:16px;font-weight:800;flex:1}
+.outing-card .meta{font-size:12.5px;color:var(--c-text2);line-height:1.6}
+.vote-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:.5px solid var(--c-line)}
+.vote-row:last-child{border-bottom:none}
+.vote-row .media{width:48px;height:48px;border-radius:10px;flex-shrink:0}
+.vote-row .b{flex:1;min-width:0}
+.vote-row .t{font-size:13.5px;font-weight:700}
+.vote-row .s{font-size:11.5px;color:var(--c-text2)}
+.vote-btn{display:flex;flex-direction:column;align-items:center;min-width:56px;min-height:44px;justify-content:center;
+  border-radius:var(--r-control);border:1.5px solid var(--c-line);font-size:11px;font-weight:700;color:var(--c-text2);padding:4px 8px;transition:all var(--t-state)}
+.vote-btn.on{border-color:var(--c-accent);background:#E9F5F2;color:var(--c-accent)}
+.vote-btn .n{font-size:15px}
+.sel-tag{font-size:10.5px;font-weight:800;color:#fff;background:var(--c-accent);border-radius:var(--r-pill);padding:2px 8px}
+.members{display:flex;margin:8px 0}
+.avatar{width:34px;height:34px;border-radius:50%;background:#C9D4E2;display:flex;align-items:center;justify-content:center;
+  font-size:15px;border:2px solid #fff;margin-left:-8px}
+.avatar:first-child{margin-left:0}
+.avatar.owner{background:#F5D9A8}
+.daysleft{background:linear-gradient(135deg,#FCF1DE,#FBE4C4);border-radius:var(--r-card);padding:var(--sp-4);margin:0 var(--sp-4) var(--sp-4);display:flex;align-items:center;gap:14px}
+.daysleft .n{font-size:34px;font-weight:900;color:#A8720F;line-height:1}
+.daysleft .d{font-size:12px;color:#7A5A18;line-height:1.6}
+.album-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 var(--sp-4)}
+.album-grid .media{border-radius:10px;aspect-ratio:1/1}
+.album-grid .add{border:2px dashed #C4CCD6;border-radius:10px;aspect-ratio:1/1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;color:var(--c-text2);font-size:11px;font-weight:700;gap:4px}
+.album-grid .add .p{font-size:24px;color:var(--c-accent)}
+
+/* ==== 投稿作成 ==== */
+.pick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 var(--sp-4)}
+.pick-grid .cell{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:1/1}
+.pick-grid .cell .num{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;
+  background:rgba(255,255,255,.85);border:1.5px solid #fff;font-size:12px;font-weight:800;color:transparent;
+  display:flex;align-items:center;justify-content:center;transition:all var(--t-state)}
+.pick-grid .cell.on .num{background:var(--c-accent);color:#fff;border-color:#fff}
+.pick-grid .cell.on::after{content:"";position:absolute;inset:0;border:3px solid var(--c-accent);border-radius:10px}
+.field{margin:0 var(--sp-4) var(--sp-4)}
+.field label{display:block;font-size:12.5px;font-weight:700;color:var(--c-text2);margin-bottom:6px}
+.field input[type=text],.field textarea,.field input[type=date]{width:100%;border:1.5px solid var(--c-line);border-radius:var(--r-control);
+  padding:13px 14px;font-size:15px;background:var(--c-surface);outline:none;transition:border-color var(--t-state)}
+.field input:focus,.field textarea:focus{border-color:var(--c-accent)}
+.field .count{font-size:11px;color:var(--c-text2);text-align:right;margin-top:4px}
+.checkline{display:flex;gap:10px;align-items:flex-start;padding:12px 0;font-size:13px;line-height:1.6}
+.checkline input{width:20px;height:20px;margin-top:1px;accent-color:var(--c-accent);flex-shrink:0}
+.notice{margin:0 var(--sp-4) var(--sp-4);background:#F0F4F8;border-radius:var(--r-card);padding:13px 14px;font-size:12px;color:var(--c-text2);line-height:1.7}
+.notice b{color:var(--c-text1)}
+.notice.warn{background:#FCF1DE;color:#7A5A18}
+.notice.warn b{color:#7A5A18}
+
+/* ==== プロフィール / 自分 ==== */
+.me-head{padding:var(--sp-4);display:flex;gap:14px;align-items:center}
+.me-head .av{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#7FD1C5,#1B7A6D);
+  display:flex;align-items:center;justify-content:center;font-size:28px;color:#fff;flex-shrink:0}
+.me-head h2{font-size:20px;font-weight:800}
+.me-head .s{font-size:12.5px;color:var(--c-text2);margin-top:2px}
+.stat-row{display:flex;gap:10px;padding:0 var(--sp-4);margin-bottom:var(--sp-2)}
+.stat{flex:1;background:var(--c-surface);border-radius:var(--r-card);box-shadow:var(--shadow-card);padding:14px;text-align:center}
+.stat .n{font-size:22px;font-weight:900}
+.stat .l{font-size:11px;color:var(--c-text2);margin-top:2px;line-height:1.4}
+.mygrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 var(--sp-4)}
+.settings-list{margin:0 var(--sp-4);background:var(--c-surface);border-radius:var(--r-card);box-shadow:var(--shadow-card);overflow:hidden}
+.settings-list button{display:flex;width:100%;align-items:center;gap:10px;padding:14px var(--sp-4);
+  font-size:14.5px;border-bottom:.5px solid var(--c-line);text-align:left;min-height:50px}
+.settings-list button:last-child{border-bottom:none}
+.settings-list .chev{margin-left:auto;color:#B9C1CC}
+.settings-list .danger{color:var(--c-danger)}
+
+/* ==== 認証フロー ==== */
+.auth-full{min-height:calc(100% - 0px);display:flex;flex-direction:column;justify-content:center;padding:0 var(--sp-6) var(--sp-7)}
+.auth-full .logo{font-size:64px;text-align:center;margin-bottom:16px}
+.auth-full h2{font-size:24px;font-weight:900;text-align:center;line-height:1.4}
+.auth-full .lead{font-size:13.5px;color:var(--c-text2);text-align:center;line-height:1.8;margin:12px 0 32px}
+.siwa{background:#000;color:#fff;border-radius:var(--r-control);min-height:52px;font-size:16px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.link-ghost{color:var(--c-text2);font-size:13.5px;font-weight:600;text-align:center;width:100%;padding:16px;min-height:44px}
+
+/* デモバナー */
+.demo-note{margin:0 var(--sp-4) var(--sp-4);border:1.5px dashed #B7A6DC;background:#F6F2FC;color:#5B4692;
+  border-radius:var(--r-card);padding:10px 13px;font-size:11.5px;line-height:1.65}
+.demo-note b{font-weight:800}
+</style>
+</head>
+<body>
+
+<div class="side-panel">
+  <h1>スポット（仮称）<br>インタラクティブUIモック</h1>
+  <div class="ver">要件定義 v1.2 ／ 技術仕様 v0.2 準拠 ・ mock v0.1</div>
+  <h2>カバー範囲（内部TestFlight = P0）</h2>
+  <ul>
+    <li>5タブ：ホーム／マップ／保存／お出かけ／自分</li>
+    <li>匿名閲覧 → 書込時にSign in with Apple <span class="tag">AUTH-001/002</span></li>
+    <li>認証後のPendingIntent復帰 <span class="tag">§6.3</span></li>
+    <li>保存帰属：投稿起点=sourcePostIdあり／スポット詳細起点=なし <span class="tag">ATTR-001/002</span></li>
+    <li>保存解除→再保存は新しい保存 <span class="tag">ATTR-003</span></li>
+    <li>MapContext（現在地/エリア/検索結果/保存/周辺）<span class="tag">§6.2</span></li>
+    <li>お出かけ PLANNING→ACTIVE→REVIEWING→ARCHIVED <span class="tag">§7.4</span></li>
+    <li>候補投票「行きたい」／日程投票「行ける」<span class="tag">VOTE/DATE</span></li>
+    <li>10日振り返り・残り日数・有料アルバム保存 <span class="tag">ARCH-001〜007</span></li>
+    <li>公開投稿：本人素材→公開前確認→審査中→公開 <span class="tag">POST-001〜006</span></li>
+    <li>投稿者向け反応：いいね数・保存された数のみ <span class="tag">IMPACT-002</span></li>
+  </ul>
+  <h2>P0で意図的に無いもの</h2>
+  <ul>
+    <li>短尺動画・公開リスト・おでかけログ（成長フェーズ / Feature Gate OFF）</li>
+    <li>Push通知・通知タブ・フォロー・コメント・DM</li>
+    <li>アプリ内ナビ（経路は外部地図へ引き渡し）</li>
+  </ul>
+  <h2>モック上の注意</h2>
+  <ul>
+    <li>写真はプレースホルダー（権利確認済み素材の代替）</li>
+    <li>紫の点線カードはデモ専用操作（時間送り等）</li>
+  </ul>
+</div>
+
+<div class="phone">
+  <div class="notch"></div>
+  <div class="screen-wrap">
+    <div class="statusbar"><span id="clock">9:41</span><span class="right">📶 ⚡ 🔋</span></div>
+    <div id="screen"></div>
+    <div class="tabbar" id="tabbar"></div>
+    <div id="overlay"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   モックデータ（初期地域：東京都23区 / 権利確認済み素材の代替）
+   ============================================================ */
+const CATEGORIES = ["グルメ・カフェ","景色・自然","文化・歴史","買い物","体験・レジャー","その他"];
+
+const SPOTS = [
+ {id:"s01", name:"豊洲ぐるり公園 夕景デッキ", area:"江東区", cat:"景色・自然", emoji:"🌇", pal:["#F7B267","#E86A33"], mx:76, my:58, hours:"終日開放", price:"無料", station:"市場前駅 徒歩7分", desc:"レインボーブリッジと夕日を一望できる海沿いデッキ。夕方の散歩コースに人気。"},
+ {id:"s02", name:"谷中銀座 夕やけだんだん", area:"台東区", cat:"文化・歴史", emoji:"🏮", pal:["#E8985E","#B4533A"], mx:58, my:22, hours:"店舗による", price:"無料", station:"日暮里駅 徒歩5分", desc:"昭和の面影が残る商店街。階段上からの夕焼けと食べ歩きが名物。"},
+ {id:"s03", name:"代々木公園 ピクニックエリア", area:"渋谷区", cat:"景色・自然", emoji:"🌳", pal:["#8FCB81","#3E8E4E"], mx:26, my:42, hours:"終日開放", price:"無料", station:"原宿駅 徒歩3分", desc:"芝生が広がる都心のオアシス。レジャーシートを広げてのんびり過ごせる。"},
+ {id:"s04", name:"蔵前 リバーサイドカフェ", area:"台東区", cat:"グルメ・カフェ", emoji:"☕️", pal:["#C9A227","#8C6A1D"], mx:64, my:32, hours:"9:00–19:00", price:"〜¥1,500", station:"蔵前駅 徒歩4分", desc:"隅田川を眺めながら自家焙煎コーヒーとプリンが楽しめる川沿いカフェ。"},
+ {id:"s05", name:"中目黒 桜並木テラス", area:"目黒区", cat:"グルメ・カフェ", emoji:"🌸", pal:["#F2A7C3","#C75B8B"], mx:24, my:62, hours:"11:00–21:00", price:"〜¥2,000", station:"中目黒駅 徒歩2分", desc:"目黒川沿いのテラス席。春は桜、夏は新緑のトンネルが目の前に広がる。"},
+ {id:"s06", name:"神楽坂 石畳の路地", area:"新宿区", cat:"文化・歴史", emoji:"⛩️", pal:["#A0A6B8","#5E6577"], mx:44, my:32, hours:"終日", price:"無料", station:"神楽坂駅 徒歩3分", desc:"黒塀と石畳が続く風情ある路地。夜は灯りがともり雰囲気が変わる。"},
+ {id:"s07", name:"下北沢 古着ストリート", area:"世田谷区", cat:"買い物", emoji:"🧥", pal:["#9AB8D8","#4A6FA5"], mx:14, my:54, hours:"12:00–20:00", price:"—", station:"下北沢駅 徒歩1分", desc:"個性派古着店が連なるエリア。掘り出し物探しに半日は欲しい。"},
+ {id:"s08", name:"清澄白河 ロースタリー", area:"江東区", cat:"グルメ・カフェ", emoji:"🫘", pal:["#B08968","#6F4E37"], mx:68, my:42, hours:"8:00–18:00", price:"〜¥1,200", station:"清澄白河駅 徒歩6分", desc:"倉庫を改装した焙煎所併設カフェ。豆の香りに包まれる空間。"},
+ {id:"s09", name:"等々力渓谷 遊歩道", area:"世田谷区", cat:"景色・自然", emoji:"🍃", pal:["#7FBF9E","#2E7D5B"], mx:8, my:74, hours:"終日開放", price:"無料", station:"等々力駅 徒歩3分", desc:"23区内とは思えない渓谷美。木漏れ日の遊歩道で森林浴ができる。"},
+ {id:"s10", name:"隅田川テラス 浅草側", area:"台東区", cat:"景色・自然", emoji:"🌉", pal:["#8EC5E8","#3D7AB5"], mx:70, my:26, hours:"終日開放", price:"無料", station:"浅草駅 徒歩3分", desc:"スカイツリーを対岸に望む川沿い遊歩道。朝も夜も気持ちいい散歩道。"},
+ {id:"s11", name:"表参道 デザインショップ巡り", area:"港区", cat:"買い物", emoji:"🛍️", pal:["#D8B4E2","#8E5BA6"], mx:32, my:52, hours:"11:00–20:00", price:"—", station:"表参道駅 徒歩2分", desc:"路地裏に点在するデザイン雑貨とギャラリーを巡るコース。"},
+ {id:"s12", name:"サンシャイン水族館", area:"豊島区", cat:"体験・レジャー", emoji:"🐧", pal:["#7FD1E8","#2A8FBD"], mx:36, my:16, hours:"10:00–18:00", price:"¥2,600", station:"池袋駅 徒歩10分", desc:"天空のペンギンが名物の都市型水族館。夜の営業日はデートにも。"},
+ {id:"s13", name:"月島 もんじゃストリート", area:"中央区", cat:"グルメ・カフェ", emoji:"🍳", pal:["#F2C879","#D08C2E"], mx:62, my:52, hours:"店舗による", price:"〜¥2,500", station:"月島駅 徒歩1分", desc:"80軒以上のもんじゃ焼き店が連なる名物ストリート。"},
+ {id:"s14", name:"二子玉川 河川敷", area:"世田谷区", cat:"景色・自然", emoji:"🚲", pal:["#A8D8A0","#5A9E62"], mx:4, my:86, hours:"終日開放", price:"無料", station:"二子玉川駅 徒歩5分", desc:"多摩川沿いの開放的な河川敷。サイクリングとピクニックの定番。"}
+];
+
+const POSTS = [
+ {id:"p01", spot:"s01", author:"yuki_stroll", month:"7月", likes:128, cap:"日没30分前が最高でした。ベンチは早めに確保がおすすめ🌇"},
+ {id:"p02", spot:"s05", author:"mio_trip", month:"4月", likes:342, cap:"テラス席から桜が本当に目の前。開店直後なら並ばず入れました"},
+ {id:"p03", spot:"s09", author:"hayato.k", month:"6月", likes:97, cap:"駅から3分でこの緑。雨上がりは苔がきれいなので晴れた翌日が狙い目"},
+ {id:"p04", spot:"s04", author:"運営編集部", month:"5月", likes:210, cap:"川沿いの窓際席が特等席。名物プリンは午後には売り切れることも", official:true},
+ {id:"p05", spot:"s02", author:"tabi_note", month:"7月", likes:156, cap:"夕やけだんだんは17時台がベスト。メンチカツ食べ歩きも忘れずに"},
+ {id:"p06", spot:"s12", author:"aoi_holiday", month:"6月", likes:188, cap:"天空のペンギン、想像の3倍よかった。夕方は空いてます🐧"},
+ {id:"p07", spot:"s10", author:"yuki_stroll", month:"7月", likes:74, cap:"朝7時の隅田川テラス。人が少なくてスカイツリーを独り占め"},
+ {id:"p08", spot:"s07", author:"ren_used", month:"5月", likes:63, cap:"3時間で7店舗まわれた。掘り出し物は路地の奥にあり"},
+ {id:"p09", spot:"s03", author:"mio_trip", month:"5月", likes:251, cap:"日曜午前の代々木公園。木陰の芝生エリアが穴場です"},
+ {id:"p10", spot:"s08", author:"coffee_log", month:"6月", likes:119, cap:"焙煎の香りがすごい。ハンドドリップ講座も月1でやってるみたい"},
+ {id:"p11", spot:"s06", author:"tabi_note", month:"6月", likes:88, cap:"夜の神楽坂は別世界。石畳×提灯の灯りが最高に写真映えします"},
+ {id:"p12", spot:"s13", author:"運営編集部", month:"7月", likes:143, cap:"初めてなら明太子もちチーズが鉄板。土日は予約推奨です", official:true},
+ {id:"p13", spot:"s14", author:"hayato.k", month:"7月", likes:52, cap:"レンタサイクルで河川敷を30分。風が気持ちよすぎる"},
+ {id:"p14", spot:"s11", author:"aoi_holiday", month:"6月", likes:95, cap:"路地裏のギャラリーが無料でレベル高い。地図片手に巡るのが楽しい"}
+];
+
+/* ============================================================
+   アプリ状態（サーバー正本のクライアント表現のモック）
+   ============================================================ */
+const state = {
+  user: null,                    // {nickname}  null=匿名（AUTH-001）
+  pendingIntent: null,           // §6.3 認証後の意図復帰
+  bookmarks: [],                 // {spotId, sourcePostId|null, createdAt} ATTR-001/002
+  likes: new Set(),
+  myPosts: [],                   // {id, spotId, photos, cap, status}
+  outings: [],
+  tab: "home",
+  screen: {name:"home"},
+  stack: [],
+  mapCtx: {type:"initial"},      // MapContext §6.2
+  search: {q:"", cat:null},
+  demoAlbum: ["🏞️","🥪","📸","🌤️","🧺"],
+};
+
+let seq = 100;
+const uid = p => p + (seq++);
+
+function seedOutings(){
+  state.outings = [
+    { id:"o1", title:"谷中レトロさんぽ", state:"PLANNING", owner:"あなた",
+      members:[{n:"あなた",owner:true},{n:"ゆき"},{n:"れん"}],
+      date:null, memo:"食べ歩きメインでゆるく",
+      candidates:[
+        {id:"c1", spot:"s02", by:"あなた", votes:["ゆき","れん"], my:false, selected:true},
+        {id:"c2", spot:"s10", by:"ゆき", votes:["れん"], my:false, selected:false},
+        {id:"c3", spot:"s04", by:"れん", votes:[], my:false, selected:false}],
+      dates:[
+        {id:"d1", label:"8月2日(日)", votes:["ゆき"], my:false},
+        {id:"d2", label:"8月9日(日)", votes:["ゆき","れん"], my:false}],
+      photos:[] },
+    { id:"o2", title:"代々木ピクニック", state:"ACTIVE", owner:"あなた",
+      members:[{n:"あなた",owner:true},{n:"みお"}],
+      date:"7月20日(月・祝)", memo:null,
+      candidates:[{id:"c4", spot:"s03", by:"あなた", votes:[], my:false, selected:true}],
+      dates:[], photos:["🌳","🥯","☀️","🧃"] },
+    { id:"o3", title:"清澄白河カフェ巡り", state:"REVIEWING", owner:"みお",
+      members:[{n:"みお",owner:true},{n:"あなた"},{n:"はやと"}],
+      date:"7月12日(日)", memo:null, daysLeft:7,
+      candidates:[{id:"c5", spot:"s08", by:"みお", votes:[], my:false, selected:true}],
+      dates:[], photos:["☕️","🍰","📷","🚶","🫘","🌿"], paid:false },
+    { id:"o4", title:"春の中目黒", state:"ARCHIVED", owner:"あなた",
+      members:[{n:"あなた",owner:true},{n:"ゆき"},{n:"みお"},{n:"れん"}],
+      date:"4月6日(日)", memo:null,
+      candidates:[{id:"c6", spot:"s05", by:"あなた", votes:[], my:false, selected:true}],
+      dates:[], photos:["🌸","🥂","📸","🌉","💐","🍡","🎞️","🌷"], paid:true }
+  ];
+}
+
+/* ============ ユーティリティ ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const spot = id => SPOTS.find(s=>s.id===id);
+const post = id => POSTS.find(p=>p.id===id);
+const isSaved = sid => state.bookmarks.some(b=>b.spotId===sid);
+const bookmarkOf = sid => state.bookmarks.find(b=>b.spotId===sid);
+// 投稿別の「その投稿をきっかけに保存された数」（IMPACT-005: 有効Bookmarkのみ）
+const savesForPost = pid => state.bookmarks.filter(b=>b.sourcePostId===pid).length;
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function commitPop(emoji){
+  const el = document.createElement("div");
+  el.className = "commit-pop"; el.textContent = emoji;
+  $(".screen-wrap").appendChild(el);
+  setTimeout(()=>el.remove(), 700);
+}
+function mediaHTML(pal, emoji, cls="r45", small=false){
+  return `<div class="media ${cls}" style="background:linear-gradient(150deg,${pal[0]},${pal[1]})">
+    <div class="ph"><span class="deco d1">${emoji}</span><span class="deco d2">${emoji}</span>
+    <span class="emoji" style="${small?'font-size:34px':''}">${emoji}</span></div><div class="scrim"></div></div>`;
+}
+
+/* ============ ナビゲーション ============ */
+function go(screen, push=true){
+  if(push) state.stack.push(state.screen);
+  state.screen = screen;
+  render();
+  $("#screen").scrollTop = 0;
+}
+function back(){
+  state.screen = state.stack.pop() || {name: state.tab};
+  render();
+}
+function switchTab(tab){
+  state.tab = tab; state.stack = [];
+  state.screen = {name: tab};
+  render();
+  $("#screen").scrollTop = 0;
+}
+
+/* ============ 認証（AUTH-001〜003, §6.3 PendingIntent）============ */
+function requireAuth(intent){
+  if(state.user){ intent.run(); return; }
+  state.pendingIntent = intent;
+  openSheet(`
+    <h3>ログインが必要です</h3>
+    <p class="desc">${esc(intent.label)}にはログインが必要です。閲覧はログインなしで続けられます。</p>
+    <button class="siwa" onclick="mockSIWA()"> Appleでサインイン</button>
+    <button class="link-ghost" onclick="closeSheet()">あとで</button>
+  `);
+}
+function mockSIWA(){
+  closeSheet();
+  go({name:"consent"});
+}
+function agreeConsent(){
+  go({name:"nickname"});
+}
+function finishAuth(){
+  const input = $("#nick-input");
+  const nick = (input?.value || "").trim();
+  if(nick.length < 2 || nick.length > 20){ toast("ニックネームは2〜20文字で入力してください"); return; }
+  state.user = {nickname: nick};
+  seedOutings();
+  // 元画面へ戻り、操作を1回だけ再実行（§6.3）
+  const intent = state.pendingIntent; state.pendingIntent = null;
+  state.stack = []; state.screen = {name: state.tab};
+  render();
+  if(intent){
+    toast(`ようこそ、${nick}さん。中断していた操作を再開します`);
+    setTimeout(()=>intent.run(), 450);
+  } else {
+    toast(`ようこそ、${nick}さん`);
+  }
+}
+
+/* ============ 保存（ATTR-001〜003, SAVE-001〜006）============ */
+function toggleSave(spotId, sourcePostId, fromLabel){
+  const doSave = ()=>{
+    const b = bookmarkOf(spotId);
+    if(b){
+      // 保存解除：無効化し帰属も除外（ATTR-003 / SAVE-004）
+      state.bookmarks = state.bookmarks.filter(x=>x!==b);
+      toast("保存を解除しました");
+      render();
+      return;
+    }
+    // 有効な保存は1ユーザー1スポット1件（SAVE-001）。冪等キーのモックとして単純ガード
+    state.bookmarks.push({spotId, sourcePostId: sourcePostId||null, createdAt: Date.now()});
+    commitPop("🔖");
+    render();
+    setTimeout(()=>openSaveDone(spotId, sourcePostId), 350);
+  };
+  requireAuth({label:"スポットの保存", run:doSave});
+}
+function openSaveDone(spotId, sourcePostId){
+  const s = spot(spotId);
+  openSheet(`
+    <h3>保存しました</h3>
+    <p class="desc">「${esc(s.name)}」を行きたい場所に追加しました。
+    ${sourcePostId ? "<br><span style='font-size:11px;color:#8A94A3'>（この投稿をきっかけとした保存として記録 / sourcePostId）</span>"
+                   : "<br><span style='font-size:11px;color:#8A94A3'>（スポット詳細からの直接保存のため投稿への帰属なし）</span>"}</p>
+    <button class="btn btn-primary" onclick="closeSheet();openMap({type:'bookmarks'})">🗺 地図で見る</button>
+    <button class="btn btn-secondary" onclick="closeSheet();openMap({type:'aroundSpot', spotId:'${spotId}'})">📍 周辺を見る</button>
+    <button class="btn btn-secondary" onclick="closeSheet();startOutingCreate('${spotId}')">🎒 この場所でお出かけを作る</button>
+    <button class="link-ghost" onclick="closeSheet()">閉じる</button>
+  `);
+}
+function toggleLike(postId){
+  requireAuth({label:"いいね", run:()=>{
+    if(state.likes.has(postId)){ state.likes.delete(postId); }
+    else { state.likes.add(postId); }
+    render();
+  }});
+}
+
+/* ============ シート ============ */
+function openSheet(html){
+  $("#overlay").innerHTML = `<div class="sheet-veil" onclick="if(event.target===this)closeSheet()">
+    <div class="sheet"><div class="grab"></div>${html}</div></div>`;
+}
+function openModal(html){
+  $("#overlay").innerHTML = `<div class="center-modal" onclick="if(event.target===this)closeSheet()">
+    <div class="box">${html}</div></div>`;
+}
+function closeSheet(){ $("#overlay").innerHTML = ""; }
+
+/* ============================================================
+   画面レンダリング
+   ============================================================ */
+function render(){
+  renderTabbar();
+  const sc = state.screen;
+  const R = {
+    home: rHome, search: rSearch, results: rResults, postDetail: rPostDetail,
+    spotDetail: rSpotDetail, profilePub: rProfilePub,
+    map: rMap, saved: rSaved, outing: rOutingList, outingDetail: rOutingDetail,
+    album: rAlbum, me: rMe, consent: rConsent, nickname: rNickname,
+    createOuting: rCreateOuting, publishPick: rPublishPick, publishForm: rPublishForm,
+    publishConfirm: rPublishConfirm, myPostDetail: rMyPostDetail
+  };
+  $("#screen").innerHTML = (R[sc.name] || rHome)(sc);
+}
+
+function renderTabbar(){
+  const tabs = [
+    ["home","🏠","ホーム"],["map","🗺️","マップ"],["saved","🔖","保存"],["outing","🎒","お出かけ"],["me","👤","自分"]
+  ];
+  $("#tabbar").innerHTML = tabs.map(([k,i,l])=>
+    `<button class="${state.tab===k?'active':''}" onclick="switchTab('${k}')">
+      <span class="ticon">${i}</span>${l}</button>`).join("");
+  // 認証フロー中はタブバー非表示
+  const hide = ["consent","nickname"].includes(state.screen.name);
+  $("#tabbar").style.display = hide ? "none" : "flex";
+}
+
+/* ---------- ホーム（DISC-001〜002, §6.5）---------- */
+function rHome(){
+  const cards = POSTS.map(p=>{
+    const s = spot(p.spot);
+    const liked = state.likes.has(p.id);
+    const saved = isSaved(p.spot);
+    const likeCount = p.likes + (liked?1:0);
+    return `<div class="feedcard">
+      <button style="display:block;width:100%;text-align:left" onclick="go({name:'postDetail',id:'${p.id}'})">
+        <div class="media r45" style="border-radius:0;background:linear-gradient(150deg,${s.pal[0]},${s.pal[1]})">
+          <div class="ph"><span class="deco d1">${s.emoji}</span><span class="deco d2">${s.emoji}</span><span class="emoji">${s.emoji}</span></div>
+          <div class="scrim"></div>
+          <div class="overlay">
+            <div class="spotname">${esc(s.name)}</div>
+            <div class="meta">${esc(s.area)}・${esc(p.month)}撮影 ｜ @${esc(p.author)}${p.official?" ✅":""}</div>
+          </div>
+        </div>
+      </button>
+      <div class="actionrow">
+        <button class="iconbtn ${liked?'liked':''}" onclick="toggleLike('${p.id}')"><span class="i">${liked?"❤️":"🤍"}</span>${likeCount}</button>
+        <button class="iconbtn" onclick="go({name:'spotDetail',id:'${s.id}'})"><span class="i">📍</span>この場所を見る</button>
+        <button class="savebtn-main ${saved?'saved':''}" onclick="toggleSave('${s.id}','${p.id}')">
+          ${saved?"🔖 保存済み":"🔖 保存"}</button>
+      </div>
+    </div>`;
+  }).join("");
+  return `
+    <div class="navhead" style="gap:10px">
+      <button class="searchbar" onclick="go({name:'search'})">🔍 スポット名・エリア・雰囲気で探す</button>
+    </div>
+    ${cards}
+    <div class="state-canvas" style="padding-top:8px">
+      <div class="d">今日の新着はここまで<br>気になるエリアを検索してみましょう</div>
+      <button class="btn btn-secondary" style="display:inline-flex;padding:0 24px" onclick="go({name:'search'})">検索する</button>
+    </div>`;
+}
+
+/* ---------- 検索（SRCH-001〜003）---------- */
+function rSearch(){
+  return `
+    <div class="navhead">
+      <button class="back" onclick="back()">←</button>
+      <input id="q" type="text" placeholder="2文字以上で検索" value="${esc(state.search.q)}"
+        style="flex:1;border:none;background:var(--c-surface);border-radius:var(--r-pill);min-height:44px;padding:0 18px;font-size:15px;box-shadow:var(--shadow-card);outline:none"
+        oninput="state.search.q=this.value" onkeydown="if(event.key==='Enter')doSearch()">
+      <button style="color:var(--c-accent);font-weight:700;font-size:14px;min-height:44px;padding:0 4px" onclick="doSearch()">検索</button>
+    </div>
+    <div class="section-title">カテゴリーから探す</div>
+    <div class="hscroll">${CATEGORIES.map(c=>
+      `<button class="chip ${state.search.cat===c?'on':''}" onclick="state.search.cat='${c}';doSearch()">${c}</button>`).join("")}
+    </div>
+    <div class="section-title">エリアから探す</div>
+    <div class="hscroll">${["台東区","世田谷区","江東区","渋谷区","目黒区","新宿区","港区"].map(a=>
+      `<button class="chip" onclick="state.search.q='${a}';doSearch()">${a}</button>`).join("")}
+    </div>
+    <div class="section-title">現在地から</div>
+    <div style="padding:0 16px">
+      <button class="btn btn-secondary" style="width:100%" onclick="openMap({type:'nearbyCurrentLocation'})">📍 現在地周辺をマップで探す</button>
+      <p style="font-size:11.5px;color:var(--c-text2);margin-top:8px;line-height:1.6">位置情報は「現在地を使う」を選んだときにだけ許可をお願いします（MAP-002）</p>
+    </div>`;
+}
+function doSearch(){
+  const q = ($("#q")?.value ?? state.search.q).trim();
+  state.search.q = q;
+  if(q.length===1){ toast("2文字以上で入力してください"); return; }
+  go({name:"results"});
+}
+function searchHits(){
+  const {q, cat} = state.search;
+  return SPOTS.filter(s=>{
+    const okC = !cat || s.cat===cat;
+    const okQ = !q || q.length<2 || s.name.includes(q) || s.area.includes(q) || s.cat.includes(q) || s.desc.includes(q);
+    return okC && okQ;
+  });
+}
+function rResults(){
+  const hits = searchHits();
+  const head = `
+    <div class="navhead">
+      <button class="back" onclick="back()">←</button>
+      <h1>${esc(state.search.q || state.search.cat || "検索結果")} <span style="color:var(--c-text2);font-weight:400;font-size:13px">${hits.length}件</span></h1>
+      <button class="chip" onclick="openMap({type:'searchResults'})">🗺 地図で見る</button>
+    </div>`;
+  if(!hits.length) return head + `
+    <div class="state-canvas"><div class="art">🌫️</div>
+      <div class="t">見つかりませんでした</div>
+      <div class="d">条件を変えるか、エリアを広げて探してみましょう。<br>お探しのスポットがない場合は候補申請できます（SPOT-003）</div>
+      <button class="btn btn-secondary" onclick="toast('スポット候補申請を受け付けました（運営確認後に追加されます）')">スポットの追加を申請</button>
+    </div>`;
+  return head + `<div class="grid2" style="margin-top:8px">` + hits.map(s=>`
+    <button class="gridcard" style="text-align:left" onclick="go({name:'spotDetail',id:'${s.id}'})">
+      ${mediaHTML(s.pal, s.emoji, "r11")}
+      <div class="t">${esc(s.name)}</div>
+      <div class="s">${esc(s.area)}・${esc(s.cat)}${isSaved(s.id)?"・🔖保存済み":""}</div>
+    </button>`).join("") + `</div>`;
+}
+
+/* ---------- 投稿詳細（DISC-002, LIKE-001）---------- */
+function rPostDetail(sc){
+  const p = post(sc.id); const s = spot(p.spot);
+  const liked = state.likes.has(p.id);
+  const saved = isSaved(s.id);
+  return `
+    <div class="navhead">
+      <button class="back" onclick="back()">←</button><h1>投稿</h1>
+    </div>
+    <div style="padding:0 16px">
+      ${mediaHTML(s.pal, s.emoji, "r45")}
+      <div style="display:flex;align-items:center;gap:8px;margin-top:12px">
+        <div class="avatar" style="margin:0">${p.official?"🏢":"🙂"}</div>
+        <div style="flex:1">
+          <button style="font-size:14px;font-weight:700;text-align:left" onclick="go({name:'profilePub',author:'${esc(p.author)}'})">@${esc(p.author)}${p.official?" ✅":""}</button>
+          <div style="font-size:11.5px;color:var(--c-text2)">${esc(p.month)}撮影</div>
+        </div>
+        <button class="iconbtn ${liked?'liked':''}" onclick="toggleLike('${p.id}')"><span class="i">${liked?"❤️":"🤍"}</span>${p.likes+(liked?1:0)}</button>
+      </div>
+      <p style="font-size:14px;line-height:1.8;margin:12px 0 16px">${esc(p.cap)}</p>
+    </div>
+    <button class="listrow" onclick="go({name:'spotDetail',id:'${s.id}'})">
+      ${mediaHTML(s.pal, s.emoji, "", true)}
+      <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}・${esc(s.cat)}</div></div>
+      <span class="chev">›</span>
+    </button>
+    <div style="padding:8px 16px 24px">
+      <button class="btn ${saved?'btn-saved':'btn-primary'}" style="width:100%" onclick="toggleSave('${s.id}','${p.id}')">
+        ${saved?"🔖 保存済み（タップで解除）":"🔖 この場所を保存する"}</button>
+      <p style="font-size:11px;color:var(--c-text2);margin-top:8px;text-align:center">この投稿から保存すると、投稿者に「保存された数」として匿名で集計されます</p>
+      <button class="link-ghost" style="margin-top:4px" onclick="toast('通報を受け付けました。通常2営業日以内に確認します')">この投稿を通報する</button>
+    </div>`;
+}
+
+/* ---------- スポット詳細（SPOT-004, §6.5）---------- */
+function rSpotDetail(sc){
+  const s = spot(sc.id);
+  const saved = isSaved(s.id);
+  const relPosts = POSTS.filter(p=>p.spot===s.id);
+  const nearby = SPOTS.filter(x=>x.id!==s.id).slice(0,5);
+  return `
+    <div class="hero">
+      ${mediaHTML(s.pal, s.emoji, "r45")}
+      <button class="back" style="position:absolute;top:10px;left:14px;width:38px;height:38px;border-radius:999px;background:rgba(255,255,255,.9);box-shadow:var(--shadow-card);font-size:16px" onclick="back()">←</button>
+    </div>
+    <div class="spot-head">
+      <h2>${esc(s.name)}</h2>
+      <div class="sub"><span>📍 ${esc(s.area)}</span><span>🏷 ${esc(s.cat)}</span>${saved?'<span style="color:var(--c-saved);font-weight:700">🔖 保存済み</span>':""}</div>
+    </div>
+    <div style="display:flex;gap:10px;padding:0 16px 16px">
+      <button class="btn ${saved?'btn-saved':'btn-primary'}" style="flex:1" onclick="toggleSave('${s.id}',null)">${saved?"🔖 保存済み":"🔖 保存する"}</button>
+      <button class="btn btn-secondary" style="flex:1" onclick="openDirections('${s.id}')">🧭 行き方</button>
+    </div>
+    <div class="info-card">
+      <div class="info-row"><span class="k">紹介</span><span>${esc(s.desc)}</span></div>
+      <div class="info-row"><span class="k">営業</span><span>${esc(s.hours)}</span></div>
+      <div class="info-row"><span class="k">予算</span><span>${esc(s.price)}</span></div>
+      <div class="info-row"><span class="k">アクセス</span><span>${esc(s.station)}</span></div>
+    </div>
+    <div style="padding:0 16px 16px">
+      <div class="mapwrap mini">${miniMapHTML(s)}</div>
+      <button class="btn btn-secondary" style="width:100%;margin-top:10px" onclick="openMap({type:'aroundSpot',spotId:'${s.id}'})">📍 周辺を見る</button>
+    </div>
+    <div class="section-title">このスポットの投稿 ${relPosts.length?`(${relPosts.length})`:""}</div>
+    ${relPosts.length ? `<div class="hscroll">${relPosts.map(p=>`
+      <button class="minicard" style="text-align:left" onclick="go({name:'postDetail',id:'${p.id}'})">
+        ${mediaHTML(s.pal, s.emoji, "r11")}
+        <div class="t">@${esc(p.author)}</div><div class="s">🤍 ${p.likes}</div>
+      </button>`).join("")}</div>`
+    : `<p style="padding:0 16px;font-size:13px;color:var(--c-text2)">まだ投稿がありません。最初のおすすめを投稿してみませんか？</p>`}
+    <div class="section-title">周辺のスポット</div>
+    <div class="hscroll" style="padding-bottom:24px">${nearby.map(n=>`
+      <button class="minicard" style="text-align:left" onclick="go({name:'spotDetail',id:'${n.id}'})">
+        ${mediaHTML(n.pal, n.emoji, "r11")}
+        <div class="t">${esc(n.name)}</div><div class="s">${esc(n.area)}</div>
+      </button>`).join("")}</div>
+    <div style="padding:0 16px 24px">
+      <button class="link-ghost" onclick="toast('報告を受け付けました（閉店・重複・誤情報）')">情報の誤りを報告する</button>
+    </div>`;
+}
+function openDirections(spotId){
+  const s = spot(spotId);
+  openSheet(`
+    <h3>行き方</h3>
+    <p class="desc">経路案内は外部の地図アプリで開きます（MAP-005: アプリ内ナビは行いません）。<br>目的地: ${esc(s.name)}</p>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('外部地図アプリを起動します（モック）')">🗺 マップアプリで開く</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('外部地図アプリを起動します（モック）')">🚶 徒歩ルートを見る</button>
+    <button class="link-ghost" onclick="closeSheet()">キャンセル</button>
+  `);
+}
+
+/* ---------- 公開プロフィール（PROF-003）---------- */
+function rProfilePub(sc){
+  const posts = POSTS.filter(p=>p.author===sc.author);
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>@${esc(sc.author)}</h1></div>
+    <div class="me-head">
+      <div class="av">🙂</div>
+      <div><h2>@${esc(sc.author)}</h2><div class="s">公開投稿 ${posts.length}件</div></div>
+    </div>
+    <p style="padding:0 16px 12px;font-size:11.5px;color:var(--c-text2);line-height:1.6">他のユーザーには公開投稿だけが表示されます。保存や参加中のお出かけは表示されません（PROF-003）</p>
+    <div class="grid2">${posts.map(p=>{const s=spot(p.spot);return `
+      <button class="gridcard" style="text-align:left" onclick="go({name:'postDetail',id:'${p.id}'})">
+        ${mediaHTML(s.pal, s.emoji, "r11")}
+        <div class="t">${esc(s.name)}</div><div class="s">🤍 ${p.likes}</div>
+      </button>`}).join("")}</div>
+    <div style="padding:16px"><button class="link-ghost" onclick="openBlockSheet('${esc(sc.author)}')">このユーザーをブロック・通報</button></div>`;
+}
+function openBlockSheet(author){
+  openSheet(`
+    <h3>@${esc(author)}</h3>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('ブロックしました。互いの投稿・プロフィールは表示されなくなります')">🚫 ブロックする</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('通報を受け付けました')">⚠️ 通報する</button>
+    <button class="link-ghost" onclick="closeSheet()">キャンセル</button>`);
+}
+
+/* ---------- マップ（MAP-001〜005, §6.2 MapContext）---------- */
+function openMap(ctx){
+  state.mapCtx = ctx; state.tab = "map";
+  state.stack = []; state.screen = {name:"map"};
+  render();
+}
+function mapBgSVG(){
+  return `<svg class="map-bg" viewBox="0 0 100 100" preserveAspectRatio="none">
+    <rect width="100" height="100" fill="#EAEEE6"/>
+    <path d="M78,-2 C70,18 74,34 64,48 C56,60 62,80 56,102 L70,102 C76,80 70,62 78,48 C86,34 82,16 90,-2 Z" fill="#BFD9EE"/>
+    <circle cx="26" cy="42" r="9" fill="#CDE3C2"/>
+    <circle cx="9" cy="76" r="7" fill="#CDE3C2"/>
+    <rect x="0" y="30" width="100" height="1.1" fill="#fff"/>
+    <rect x="0" y="56" width="100" height="1.4" fill="#fff"/>
+    <rect x="0" y="80" width="100" height="1.1" fill="#fff"/>
+    <rect x="20" y="0" width="1.2" height="100" fill="#fff"/>
+    <rect x="46" y="0" width="1.6" height="100" fill="#fff"/>
+    <rect x="66" y="0" width="1.1" height="100" fill="#fff"/>
+    <rect x="33" y="14" width="6" height="4" rx="1" fill="#DDD6C8"/>
+    <rect x="52" y="46" width="7" height="5" rx="1" fill="#DDD6C8"/>
+    <rect x="24" y="66" width="5" height="4" rx="1" fill="#DDD6C8"/>
+  </svg>`;
+}
+function miniMapHTML(s){
+  return mapBgSVG() + `<div class="pin sel" style="left:50%;top:60%"><div class="dot"><span>${s.emoji}</span></div></div>`;
+}
+function ctxLabel(ctx){
+  switch(ctx.type){
+    case "nearbyCurrentLocation": return "📍 現在地周辺";
+    case "searchResults": return `🔍 「${state.search.q||state.search.cat||"検索"}」の結果`;
+    case "bookmarks": return "🔖 保存したスポット";
+    case "aroundSpot": return `📍 ${spot(ctx.spotId).name} の周辺`;
+    case "area": return `🗾 ${ctx.area}`;
+    default: return null;
+  }
+}
+function rMap(){
+  const ctx = state.mapCtx;
+  // 初回はOS権限を出さず選択肢を提示（MAP-002）
+  if(ctx.type==="initial"){
+    return `
+      <div class="navhead"><h1>マップ</h1></div>
+      <div class="state-canvas" style="padding-top:80px">
+        <div class="art">🗺️</div>
+        <div class="t">どこから探しますか？</div>
+        <div class="d">位置情報は「現在地を使う」を選んだときにだけ<br>使用の許可をお願いします</div>
+        <button class="btn btn-primary" style="display:flex;width:100%;margin-bottom:10px" onclick="askLocation()">📍 現在地を使う</button>
+        <button class="btn btn-secondary" style="display:flex;width:100%" onclick="openMap({type:'area',area:'東京都23区'})">🗾 エリアを選ぶ</button>
+      </div>`;
+  }
+  let spots = SPOTS;
+  if(ctx.type==="searchResults") spots = searchHits();
+  if(ctx.type==="bookmarks") spots = SPOTS.filter(s=>isSaved(s.id));
+  const sel = ctx.selected ? spot(ctx.selected) : null;
+  const pins = spots.map(s=>{
+    const saved = isSaved(s.id);
+    const isSel = ctx.selected===s.id;
+    return `<button class="pin ${saved?'saved':''} ${isSel?'sel':''}" style="left:${s.mx}%;top:${s.my}%"
+      onclick="state.mapCtx.selected='${s.id}';render()">
+      <div class="dot"><span>${s.emoji}</span></div></button>`;
+  }).join("");
+  const label = ctxLabel(ctx);
+  const empty = (ctx.type==="bookmarks" && !spots.length);
+  return `
+    <div class="mapwrap" style="position:absolute;inset:0;bottom:0">${mapBgSVG()}
+      ${ctx.type==="nearbyCurrentLocation" ? `<div style="position:absolute;left:40%;top:48%;width:18px;height:18px;border-radius:50%;background:#2F80ED;border:3px solid #fff;box-shadow:0 0 0 8px rgba(47,128,237,.18)"></div>`:""}
+      ${pins}
+      <div class="map-topchips">
+        ${label?`<span class="chip on" style="flex-shrink:0">${label}</span>`:""}
+        <button class="chip" onclick="openMap({type:'bookmarks'})">🔖 保存</button>
+        <button class="chip" onclick="go({name:'search'})">🔍 条件を変える</button>
+      </div>
+      <button class="areasearch" onclick="toast('このエリアを再検索しました（viewport＋zoomをサーバーへ送信）')">↻ このエリアを検索</button>
+      ${empty?`<div style="position:absolute;left:16px;right:16px;top:40%;background:rgba(255,255,255,.95);border-radius:18px;padding:20px;text-align:center;box-shadow:var(--shadow-card)">
+        <div style="font-size:32px;margin-bottom:8px">🔖</div>
+        <div style="font-size:14px;font-weight:800;margin-bottom:4px">保存したスポットがまだありません</div>
+        <div style="font-size:12px;color:var(--c-text2)">ホームで気になる場所を保存すると、ここに表示されます</div></div>`:""}
+      ${sel?`<div class="peekcard">
+        ${mediaHTML(sel.pal, sel.emoji, "", true)}
+        <div class="b">
+          <div class="t">${esc(sel.name)}</div>
+          <div class="s">${esc(sel.area)}・${esc(sel.cat)}${isSaved(sel.id)?"・🔖保存済み":""}</div>
+          <div class="row">
+            <button class="btn ${isSaved(sel.id)?'btn-saved':'btn-primary'}" onclick="toggleSave('${sel.id}',null)">🔖 ${isSaved(sel.id)?"解除":"保存"}</button>
+            <button class="btn btn-secondary" onclick="go({name:'spotDetail',id:'${sel.id}'})">詳細</button>
+            <button class="btn btn-secondary" onclick="openDirections('${sel.id}')">行き方</button>
+          </div>
+        </div></div>`:""}
+    </div>`;
+}
+function askLocation(){
+  openModal(`
+    <h3 style="font-size:16px;font-weight:800;margin-bottom:8px">"スポット"に位置情報の使用を許可しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">現在地周辺のスポット表示にだけ使用します。あとから設定で変更できます。</p>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="closeSheet();openMap({type:'nearbyCurrentLocation'})">Appの使用中は許可</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet();openMap({type:'area',area:'東京都23区'});toast('駅名・エリア検索でも周辺スポットを探せます')">許可しない</button>
+  `);
+}
+
+/* ---------- 保存タブ（SAVE-007〜009）---------- */
+function rSaved(){
+  const list = state.bookmarks.slice().sort((a,b)=>b.createdAt-a.createdAt);
+  if(!state.user || !list.length){
+    return `
+      <div class="navhead"><h1>保存</h1></div>
+      <div class="state-canvas" style="padding-top:90px">
+        <div class="art">🔖</div>
+        <div class="t">行きたい場所を集めよう</div>
+        <div class="d">気になったスポットを保存すると、一覧と地図で<br>いつでも見返して比較できます。<br>保存はあなただけに表示されます。</div>
+        <button class="btn btn-primary" onclick="switchTab('home')">スポットを探す</button>
+      </div>`;
+  }
+  const view = state.screen.view || "list";
+  const rows = list.map(b=>{
+    const s = spot(b.spotId);
+    return `<button class="listrow" onclick="go({name:'spotDetail',id:'${s.id}'})">
+      ${mediaHTML(s.pal, s.emoji, "", true)}
+      <div class="b"><div class="t">${esc(s.name)}</div>
+        <div class="s">${esc(s.area)}・${esc(s.cat)}${b.sourcePostId?`<br><span style="font-size:10.5px;color:#98A2B0">投稿きっかけの保存</span>`:""}</div></div>
+      <span class="chev">›</span>
+    </button>`;
+  }).join("");
+  return `
+    <div class="navhead"><h1>保存 <span style="font-size:13px;color:var(--c-text2);font-weight:500">${list.length}件</span></h1></div>
+    <div class="seg">
+      <button class="${view==='list'?'on':''}" onclick="state.screen.view='list';render()">一覧</button>
+      <button class="${view==='map'?'on':''}" onclick="openMap({type:'bookmarks'})">地図</button>
+    </div>
+    ${rows}
+    <div style="padding:8px 16px 24px">
+      <button class="btn btn-primary" style="width:100%" onclick="startOutingCreate('${list[0].spotId}')">🎒 保存した場所からお出かけを作る</button>
+    </div>`;
+}
+
+/* ---------- お出かけ（OUT-001〜004, §7）---------- */
+function rOutingList(){
+  if(!state.user){
+    return `
+      <div class="navhead"><h1>お出かけ</h1></div>
+      <div class="state-canvas" style="padding-top:90px">
+        <div class="art">🎒</div>
+        <div class="t">お出かけはログイン後に使えます</div>
+        <div class="d">一人でも作れます。友達との候補決め・写真共有は<br>必要なときだけ招待して使えます。</div>
+        <button class="btn btn-primary" onclick="requireAuth({label:'お出かけ機能の利用', run:()=>switchTab('outing')})">ログインして始める</button>
+      </div>`;
+  }
+  const stBadge = {PLANNING:'<span class="badge planning">計画中</span>', ACTIVE:'<span class="badge active">おでかけ中</span>',
+    REVIEWING:'<span class="badge reviewing">ふりかえり</span>', ARCHIVED:'<span class="badge archived">アーカイブ</span>',
+    CANCELED:'<span class="badge canceled">中止</span>'};
+  const cards = state.outings.map(o=>{
+    const s0 = spot(o.candidates.find(c=>c.selected)?.spot || o.candidates[0]?.spot);
+    return `<button class="outing-card" onclick="go({name:'outingDetail',id:'${o.id}'})">
+      <div class="top">${stBadge[o.state]||""}<h4>${esc(o.title)}</h4><span class="chev" style="color:#B9C1CC">›</span></div>
+      <div class="meta">📍 ${s0?esc(s0.name):"未定"} ｜ 📅 ${o.date?esc(o.date):"日程未定"} ｜ 👥 ${o.members.length}人${o.state==="REVIEWING"?` ｜ ⏳ 残り${o.daysLeft}日`:""}</div>
+    </button>`;
+  }).join("");
+  return `
+    <div class="navhead"><h1>お出かけ</h1>
+      <button class="chip on" onclick="startOutingCreate(null)">＋ 新規作成</button></div>
+    ${cards || `<div class="state-canvas"><div class="art">🎒</div><div class="t">まだお出かけがありません</div>
+      <div class="d">保存したスポットから、一人でも気軽に作れます</div>
+      <button class="btn btn-primary" onclick="startOutingCreate(null)">お出かけを作る</button></div>`}`;
+}
+
+/* お出かけ作成（OUT-001: 必須は最初のスポットのみ / タイトル自動案 / 日程任意） */
+function startOutingCreate(spotId){
+  requireAuth({label:"お出かけの作成", run:()=>{
+    if(!spotId && !state.bookmarks.length){
+      toast("まずは行きたいスポットを保存しましょう");
+      switchTab("home"); return;
+    }
+    go({name:"createOuting", spotId: spotId || state.bookmarks[0].spotId});
+  }});
+}
+function rCreateOuting(sc){
+  const s = spot(sc.spotId);
+  const autoTitle = `${s.name.split(" ")[0]}へのお出かけ`;
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>お出かけを作る</h1></div>
+    <div class="notice">必須は<b>最初のスポットだけ</b>。日程・メンバーはあとから自由に決められます。一人のお出かけでも大丈夫。</div>
+    <div class="section-title">行きたい場所</div>
+    <div class="listrow" style="box-shadow:none;border:1.5px solid var(--c-line)">
+      ${mediaHTML(s.pal, s.emoji, "", true)}
+      <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}・${esc(s.cat)}</div></div>
+    </div>
+    <div class="field"><label>タイトル（自動案・編集できます）</label>
+      <input type="text" id="ot-title" value="${esc(autoTitle)}" maxlength="40"></div>
+    <div class="field"><label>日程（任意・未定のままでOK）</label>
+      <input type="date" id="ot-date"></div>
+    <div class="field"><label>メモ（任意・200文字まで）</label>
+      <textarea id="ot-memo" rows="2" maxlength="200" placeholder="持ちもの、集合場所など"></textarea></div>
+    <div style="padding:0 16px 32px">
+      <button class="btn btn-primary" style="width:100%" onclick="createOuting('${s.id}')">作成する</button>
+    </div>`;
+}
+function createOuting(spotId){
+  const title = ($("#ot-title")?.value||"").trim();
+  if(!title || title.length>40){ toast("タイトルは1〜40文字で入力してください"); return; }
+  const dateV = $("#ot-date")?.value;
+  const o = {
+    id: uid("o"), title, state:"PLANNING", owner:"あなた",
+    members:[{n:"あなた",owner:true}],
+    date: dateV ? new Date(dateV+"T00:00").toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short"}) : null,
+    memo: ($("#ot-memo")?.value||"").trim()||null,
+    candidates:[{id:uid("c"), spot:spotId, by:"あなた", votes:[], my:false, selected:true}],
+    dates:[], photos:[]
+  };
+  state.outings.unshift(o);
+  commitPop("🎒");
+  state.tab="outing"; state.stack=[];
+  go({name:"outingDetail", id:o.id}, false);
+  toast("お出かけを作成しました（あなたがOWNERです）");
+}
+
+/* お出かけ詳細 */
+function rOutingDetail(sc){
+  const o = state.outings.find(x=>x.id===sc.id);
+  if(!o) return rOutingList();
+  const isOwner = o.members.find(m=>m.owner)?.n==="あなた";
+  const head = `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>${esc(o.title)}</h1></div>
+    <div style="padding:0 16px 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      ${{PLANNING:'<span class="badge planning">計画中</span>',ACTIVE:'<span class="badge active">おでかけ中</span>',
+         REVIEWING:'<span class="badge reviewing">ふりかえり期間</span>',ARCHIVED:'<span class="badge archived">アーカイブ</span>',
+         CANCELED:'<span class="badge canceled">中止</span>'}[o.state]}
+      <span style="font-size:12.5px;color:var(--c-text2)">📅 ${o.date?esc(o.date):"日程未定"}</span>
+    </div>
+    <div style="padding:0 16px"><div class="members">
+      ${o.members.map(m=>`<div class="avatar ${m.owner?'owner':''}" title="${esc(m.n)}">${m.owner?"👑":"🙂"}</div>`).join("")}
+      <div style="align-self:center;margin-left:10px;font-size:12px;color:var(--c-text2)">${o.members.map(m=>esc(m.n)).join("・")}</div>
+    </div></div>
+    ${o.memo?`<p style="padding:0 16px 8px;font-size:13px;color:var(--c-text2)">📝 ${esc(o.memo)}</p>`:""}`;
+
+  if(o.state==="PLANNING") return head + rPlanningBody(o, isOwner);
+  if(o.state==="ACTIVE") return head + rActiveBody(o, isOwner);
+  if(o.state==="REVIEWING") return head + rReviewingBody(o, isOwner);
+  if(o.state==="ARCHIVED") return head + rArchivedBody(o);
+  return head;
+}
+
+function rPlanningBody(o, isOwner){
+  const cands = o.candidates.map(c=>{
+    const s = spot(c.spot);
+    const n = c.votes.length + (c.my?1:0);
+    return `<div class="vote-row">
+      ${mediaHTML(s.pal, s.emoji, "", true)}
+      <div class="b">
+        <div class="t">${esc(s.name)} ${c.selected?'<span class="sel-tag">行く場所</span>':""}</div>
+        <div class="s">${esc(s.area)}・追加: ${esc(c.by)}</div>
+      </div>
+      ${isOwner&&!c.selected?`<button class="vote-btn" onclick="selectCandidate('${o.id}','${c.id}')">ここに<br>決める</button>`:""}
+      <button class="vote-btn ${c.my?'on':''}" onclick="voteCandidate('${o.id}','${c.id}')"><span class="n">🙋 ${n}</span>行きたい</button>
+    </div>`;
+  }).join("");
+  const dates = o.dates.map(d=>{
+    const n = d.votes.length + (d.my?1:0);
+    return `<div class="vote-row">
+      <div class="b"><div class="t">📅 ${esc(d.label)}</div><div class="s">行ける人 ${n}人</div></div>
+      ${isOwner?`<button class="vote-btn" onclick="confirmDate('${o.id}','${d.id}')">この日に<br>決める</button>`:""}
+      <button class="vote-btn ${d.my?'on':''}" onclick="voteDate('${o.id}','${d.id}')"><span class="n">✋ ${n}</span>行ける</button>
+    </div>`;
+  }).join("");
+  return `
+    <div class="section-title">スポット候補（${o.candidates.length}）</div>
+    <div class="info-card"><div style="padding:4px 16px">${cands}</div></div>
+    <div style="padding:0 16px 4px"><button class="btn btn-secondary" style="width:100%" onclick="addCandidateSheet('${o.id}')">＋ 保存から候補を追加</button></div>
+    <div class="section-title">日程候補（任意）</div>
+    ${o.dates.length?`<div class="info-card"><div style="padding:4px 16px">${dates}</div></div>`:`<p style="padding:0 16px;font-size:12.5px;color:var(--c-text2)">日程は未定のままでも始められます</p>`}
+    <div style="padding:8px 16px 4px"><button class="btn btn-secondary" style="width:100%" onclick="addDateCandidate('${o.id}')">＋ 日程候補を追加</button></div>
+    <div class="section-title">友達を誘う（任意）</div>
+    <div style="padding:0 16px">
+      <button class="btn btn-secondary" style="width:100%" onclick="openInvite('${o.id}')">🔗 招待URLを共有</button>
+    </div>
+    ${isOwner?`
+    <div class="section-title">お出かけを始める</div>
+    <div style="padding:0 16px 8px">
+      <button class="btn btn-primary" style="width:100%" onclick="activateOuting('${o.id}')">📸 写真共有を始める（ACTIVEへ）</button>
+      <p style="font-size:11.5px;color:var(--c-text2);margin-top:8px;line-height:1.6">日程が未定でも始められます。開始後は写真の追加・閲覧・端末保存ができるようになります。</p>
+      <button class="btn-danger-ghost" style="width:100%;margin-top:8px" onclick="cancelOuting('${o.id}')">このお出かけを中止する</button>
+    </div>`:""}`;
+}
+function voteCandidate(oid,cid){
+  const o=state.outings.find(x=>x.id===oid); const c=o.candidates.find(x=>x.id===cid);
+  c.my=!c.my; render();
+}
+function voteDate(oid,did){
+  const o=state.outings.find(x=>x.id===oid); const d=o.dates.find(x=>x.id===did);
+  d.my=!d.my; render();
+}
+function selectCandidate(oid,cid){
+  const o=state.outings.find(x=>x.id===oid);
+  o.candidates.forEach(c=>c.selected = c.id===cid);
+  toast("行く場所を決めました（投票結果は参考。同票の自動決定はしません）");
+  render();
+}
+function confirmDate(oid,did){
+  const o=state.outings.find(x=>x.id===oid); const d=o.dates.find(x=>x.id===did);
+  o.date=d.label; toast("日程を確定しました"); render();
+}
+function addDateCandidate(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  const pool=["8月11日(火・祝)","8月16日(日)","8月23日(日)","8月30日(日)"];
+  const label=pool[o.dates.length%pool.length];
+  o.dates.push({id:uid("d"), label, votes:[], my:false});
+  render();
+}
+function addCandidateSheet(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  const avail = state.bookmarks.filter(b=>!o.candidates.some(c=>c.spot===b.spotId));
+  if(!avail.length){ toast("追加できる保存スポットがありません（同一スポットは1候補まで）"); return; }
+  openSheet(`<h3>保存から候補を追加</h3><p class="desc">同じお出かけに同じスポットは1候補までです（CAND-001）</p>
+    ${avail.map(b=>{const s=spot(b.spotId);return `
+      <button class="listrow" style="margin:0 0 10px;width:100%" onclick="addCandidate('${oid}','${s.id}')">
+        ${mediaHTML(s.pal,s.emoji,"",true)}
+        <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}</div></div><span class="chev">＋</span>
+      </button>`}).join("")}`);
+}
+function addCandidate(oid,sid){
+  const o=state.outings.find(x=>x.id===oid);
+  o.candidates.push({id:uid("c"), spot:sid, by:"あなた", votes:[], my:false, selected:false});
+  closeSheet(); render(); toast("候補に追加しました");
+}
+function openInvite(oid){
+  openSheet(`
+    <h3>招待URLを共有</h3>
+    <p class="desc">URLの有効期限は7日間。いつでも失効・再発行できます（INV-001）。<br>参加できるのは既存の友達を想定しています。</p>
+    <div style="background:#F0F4F8;border-radius:12px;padding:13px;font-size:12.5px;color:var(--c-text2);word-break:break-all;margin-bottom:4px">https://spot.example/i/Xk2…（モック）</div>
+    <button class="btn btn-primary" onclick="closeSheet();mockJoin('${oid}')">📤 共有シートを開く（モック: 友達が参加）</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('招待URLを失効しました。新しいURLを発行できます')">🗑 URLを失効する</button>
+    <button class="link-ghost" onclick="closeSheet()">閉じる</button>`);
+}
+function mockJoin(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  if(o.members.length>=20){ toast("参加上限（20人）に達しています"); return; }
+  const pool=["はると","さくら","あおい","そら"];
+  o.members.push({n:pool[o.members.length%pool.length]});
+  render(); toast(`${o.members[o.members.length-1].n}さんが参加しました`);
+}
+function activateOuting(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  if(!o.candidates.some(c=>c.selected)){ toast("行く場所を1件以上決めてください（CAND-004）"); return; }
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">写真共有を始めますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">お出かけが「おでかけ中」になり、メンバーは非公開アルバムへ写真を追加できるようになります。候補・投票は締め切られます。</p>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="closeSheet();doActivate('${oid}')">始める</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">まだ</button>`);
+}
+function doActivate(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  o.state="ACTIVE"; commitPop("📸"); render();
+}
+function cancelOuting(oid){
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">お出かけを中止しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">招待・候補・投票・写真追加が停止されます。この操作は取り消せません。</p>
+    <button class="btn" style="width:100%;background:var(--c-danger);color:#fff;margin-bottom:8px" onclick="closeSheet();(function(){const o=state.outings.find(x=>x.id==='${oid}');o.state='CANCELED';render();})()">中止する</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">やめる</button>`);
+}
+
+function rActiveBody(o, isOwner){
+  const s = spot(o.candidates.find(c=>c.selected).spot);
+  return `
+    <div class="section-title">行く場所</div>
+    <button class="listrow" onclick="go({name:'spotDetail',id:'${s.id}'})">
+      ${mediaHTML(s.pal,s.emoji,"",true)}
+      <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}</div></div>
+      <span class="chev">›</span></button>
+    <div style="display:flex;gap:10px;padding:0 16px 8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="openMap({type:'aroundSpot',spotId:'${s.id}'})">📍 周辺を探索</button>
+      <button class="btn btn-secondary" style="flex:1" onclick="openDirections('${s.id}')">🧭 行き方</button>
+    </div>
+    <div class="section-title">みんなの写真（非公開アルバム）</div>
+    <p style="padding:0 16px 10px;font-size:11.5px;color:var(--c-text2);line-height:1.6">写真はメンバーだけに表示されます。EXIF・位置情報は取り込み時に削除されます（PHOTO仕様）</p>
+    ${albumGridHTML(o, true)}
+    ${isOwner?`
+    <div style="padding:20px 16px 8px">
+      <button class="btn btn-primary" style="width:100%" onclick="endOuting('${o.id}')">🏁 お出かけを終了する（ふりかえりへ）</button>
+      <p style="font-size:11.5px;color:var(--c-text2);margin-top:8px;line-height:1.6">終了後10日間は写真の追加・閲覧・端末保存ができます。</p>
+    </div>`:""}`;
+}
+function albumGridHTML(o, canAdd){
+  const pals=[["#F7B267","#E86A33"],["#8FCB81","#3E8E4E"],["#8EC5E8","#3D7AB5"],["#F2A7C3","#C75B8B"],["#C9A227","#8C6A1D"],["#B08968","#6F4E37"],["#D8B4E2","#8E5BA6"],["#7FD1E8","#2A8FBD"]];
+  const cells = o.photos.map((e,i)=>`
+    <button class="media" style="border-radius:10px;aspect-ratio:1/1;background:linear-gradient(150deg,${pals[i%pals.length][0]},${pals[i%pals.length][1]})" onclick="photoSheet('${o.id}',${i})">
+      <div class="ph"><span class="emoji" style="font-size:30px">${e}</span></div>
+    </button>`).join("");
+  return `<div class="album-grid">${cells}
+    ${canAdd?`<button class="add" onclick="addPhotos('${o.id}')"><span class="p">＋</span>写真を追加</button>`:""}
+  </div>`;
+}
+function addPhotos(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  if(o.photos.length>=100){ toast("1つのお出かけには100枚まで追加できます"); return; }
+  openSheet(`
+    <h3>写真を追加</h3>
+    <p class="desc">システム写真ピッカーで選びます（写真ライブラリ全体の権限は求めません）。1回20枚まで。</p>
+    <div class="pick-grid" style="padding:0 0 12px">
+      ${state.demoAlbum.map((e,i)=>`<div class="cell media" style="background:linear-gradient(150deg,#C9D4E2,#8B9BB4)"><div class="ph"><span style="font-size:28px">${e}</span></div></div>`).join("")}
+    </div>
+    <button class="btn btn-primary" onclick="closeSheet();doAddPhotos('${oid}')">3枚を追加（モック）</button>
+    <button class="link-ghost" onclick="closeSheet()">キャンセル</button>`);
+}
+function doAddPhotos(oid){
+  const o=state.outings.find(x=>x.id===oid);
+  const pool=["🏞️","🍜","🎡","🌅","🥤","🛝","⛲️","🎠"];
+  for(let i=0;i<3;i++) o.photos.push(pool[(o.photos.length)%pool.length]);
+  commitPop("📷");
+  render();
+  toast("アップロード完了（EXIF/GPSは端末内で除去済み）");
+}
+function photoSheet(oid, idx){
+  const o=state.outings.find(x=>x.id===oid);
+  const inReview = o.state==="REVIEWING" || o.state==="ACTIVE";
+  openSheet(`
+    <h3>写真</h3>
+    ${inReview?`<button class="btn btn-secondary" onclick="closeSheet();toast('端末に保存しました（期間中のみ・明示操作）')">⬇️ 端末に保存</button>`:""}
+    <button class="btn btn-secondary" onclick="closeSheet();startPublishFromPhoto('${oid}',${idx})">📣 この写真からスポットを投稿</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('自分の画面で非表示にしました')">🙈 非表示にする</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('通報を受け付けました')">⚠️ 通報する</button>
+    <button class="btn" style="background:#FBEBEB;color:var(--c-danger)" onclick="closeSheet();delPhoto('${oid}',${idx})">🗑 削除する（自分の写真のみ）</button>
+    <button class="link-ghost" onclick="closeSheet()">閉じる</button>`);
+}
+function delPhoto(oid,idx){
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">この写真を削除しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">原本とサムネイルは24時間以内に削除されます。すでに公開投稿へ使った画像は別コンテンツとして残ります（PHOTO-010）。この操作は取り消せません。</p>
+    <button class="btn" style="width:100%;background:var(--c-danger);color:#fff;margin-bottom:8px" onclick="closeSheet();(function(){const o=state.outings.find(x=>x.id==='${oid}');o.photos.splice(${idx},1);render();toast('削除を受け付けました（24時間以内に完全削除）')})()">削除する</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">やめる</button>`);
+}
+function endOuting(oid){
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">お出かけを終了しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">終了から<b>10日間</b>はふりかえり期間として、写真の追加・閲覧・端末保存と投稿作成ができます。期間後は共有アルバムが閉じられます。</p>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="closeSheet();(function(){const o=state.outings.find(x=>x.id==='${oid}');o.state='REVIEWING';o.daysLeft=10;render();commitPop('🏁')})()">終了する</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">まだ続ける</button>`);
+}
+
+function rReviewingBody(o, isOwner){
+  return `
+    <div class="daysleft">
+      <div class="n">${o.daysLeft}</div>
+      <div class="d"><b>日後にふりかえり期間が終わります</b><br>それまでは写真の追加・閲覧・端末保存ができます。自分のカメラロールの写真は期間後も無料で見返せます。</div>
+    </div>
+    <div class="section-title">共有アルバム</div>
+    ${albumGridHTML(o, true)}
+    <div style="padding:16px">
+      <div style="background:linear-gradient(135deg,#EAF4F1,#DCEEE8);border-radius:18px;padding:16px">
+        <div style="font-size:14.5px;font-weight:800;margin-bottom:6px">💎 共有アルバムをずっと残す</div>
+        <p style="font-size:12.5px;color:var(--c-text2);line-height:1.7;margin-bottom:12px">友達の未保存写真を含むアルバム全体をサーバーに残せます。<b>誰か1人の購入でメンバー全員</b>が期間後も閲覧できます（閲覧専用）。</p>
+        <button class="btn btn-primary" style="width:100%" onclick="purchaseArchive('${o.id}')">アルバム保存を購入（モック）</button>
+      </div>
+      ${o.paid?'<p style="font-size:12px;color:var(--c-success);font-weight:700;margin-top:10px">✅ このアルバムは保存済みです（全員が期間後も閲覧できます）</p>':""}
+    </div>
+    <div class="demo-note"><b>🧪 デモ操作:</b> 10日経過をシミュレートできます →
+      <button style="font-weight:800;text-decoration:underline;color:inherit" onclick="(function(){const o=state.outings.find(x=>x.id==='${o.id}');o.state='ARCHIVED';render();toast(o.paid?'期限到達: 有料保存済みのため閲覧は継続されます':'期限到達: 未保存の共有写真は24時間以内に削除されます')})()">期限を進める</button>
+    </div>`;
+}
+function purchaseArchive(oid){
+  openSheet(`
+    <h3>共有アルバムの保存</h3>
+    <p class="desc">・保存対象: このお出かけの共有アルバム全体<br>・閲覧できる人: ふりかえり開始時点の参加メンバー全員<br>・保存後は閲覧専用（写真の追加・新規端末保存・招待は不可）<br>・返金・取消時は閲覧権限が再評価されます</p>
+    <button class="btn btn-primary" onclick="closeSheet();(function(){const o=state.outings.find(x=>x.id==='${oid}');o.paid=true;render();commitPop('💎');toast('購入が完了しました（サーバーで権限を確認済み）')})()"> 購入する ¥---（価格は基本設計で確定）</button>
+    <button class="btn btn-secondary" onclick="closeSheet();toast('購入を復元しました（モック）')">購入を復元</button>
+    <button class="link-ghost" onclick="closeSheet()">キャンセル</button>`);
+}
+function rArchivedBody(o){
+  if(!o.paid){
+    return `
+      <div class="state-canvas">
+        <div class="art">🌙</div>
+        <div class="t">共有アルバムは終了しました</div>
+        <div class="d">ふりかえり期間が終わったため、サーバー上の共有写真は削除されました。<br>あなたのカメラロールに残っている写真と、期間中に端末保存した写真は端末内アルバムとして見返せます。</div>
+        <button class="btn btn-secondary" onclick="toast('端末内の写真を表示します（モック）')">📱 端末内の思い出を見る</button>
+      </div>`;
+  }
+  return `
+    <div class="notice">💎 保存済みアルバム（閲覧専用）。写真の追加・新規端末保存・招待はできません。自分の写真の削除・通報は引き続き行えます。</div>
+    ${albumGridHTML(o, false)}
+    <div style="padding:16px">
+      <button class="btn btn-secondary" style="width:100%" onclick="startPublishFromPhoto('${o.id}',0)">📣 自分の写真からスポットを投稿</button>
+    </div>`;
+}
+
+/* ---------- 公開投稿（POST-001〜006, §10.4）---------- */
+const draft = {photos:[], spotId:null, cap:"", from:null};
+function startPublish(){
+  requireAuth({label:"公開投稿の作成", run:()=>{
+    draft.photos=[]; draft.spotId=null; draft.cap=""; draft.from="camera_roll";
+    go({name:"publishPick"});
+  }});
+}
+function startPublishFromPhoto(oid, idx){
+  requireAuth({label:"公開投稿の作成", run:()=>{
+    const o=state.outings.find(x=>x.id===oid);
+    draft.photos=[o.photos[idx]??"📷"]; draft.spotId=o.candidates.find(c=>c.selected)?.spot||null; draft.cap=""; draft.from="outing";
+    go({name:"publishForm"});
+  }});
+}
+function rPublishPick(){
+  const pool=["🏞️","🥪","📸","🌤️","🧺","🍧","🚤","🎪","🌻"];
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>写真を選ぶ</h1>
+      <button style="color:var(--c-accent);font-weight:800;font-size:15px;min-height:44px" ${draft.photos.length?"":"disabled style='color:#B9C1CC;font-size:15px;min-height:44px'"} onclick="go({name:'publishForm'})">次へ</button></div>
+    <div class="notice">カメラロールから1〜3枚選べます。選んだ写真だけがアップロードされます（写真ライブラリ全体の権限は求めません）</div>
+    <div class="pick-grid">
+      ${pool.map((e,i)=>{
+        const on = draft.photos.includes(e);
+        const n = draft.photos.indexOf(e)+1;
+        return `<button class="cell media ${on?'on':''}" style="background:linear-gradient(150deg,#C9D4E2,#8B9BB4)" onclick="togglePick('${e}')">
+          <div class="ph"><span style="font-size:30px">${e}</span></div>
+          <span class="num">${on?n:""}</span></button>`;
+      }).join("")}
+    </div>`;
+}
+function togglePick(e){
+  const i = draft.photos.indexOf(e);
+  if(i>=0) draft.photos.splice(i,1);
+  else if(draft.photos.length>=3){ toast("写真は3枚まで選べます"); return; }
+  else draft.photos.push(e);
+  render();
+}
+function rPublishForm(){
+  const s = draft.spotId ? spot(draft.spotId) : null;
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>投稿を作成</h1></div>
+    <div class="hscroll" style="padding-top:4px">
+      ${draft.photos.map(e=>`<div class="media" style="width:110px;height:138px;flex-shrink:0;border-radius:14px;background:linear-gradient(150deg,#C9D4E2,#8B9BB4)"><div class="ph"><span style="font-size:36px">${e}</span></div></div>`).join("")}
+    </div>
+    <div class="section-title">スポット（必須）</div>
+    ${s?`<button class="listrow" onclick="pickSpotSheet()">
+        ${mediaHTML(s.pal,s.emoji,"",true)}
+        <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}</div></div><span class="chev">変更</span></button>`
+      :`<div style="padding:0 16px"><button class="btn btn-secondary" style="width:100%" onclick="pickSpotSheet()">📍 スポットを選ぶ</button></div>`}
+    <div class="field" style="margin-top:16px"><label>コメント（任意・200文字まで）</label>
+      <textarea id="pub-cap" rows="3" maxlength="200" placeholder="おすすめポイント、行った時間帯など">${esc(draft.cap)}</textarea></div>
+    <div class="notice">公開されるのは <b>写真・ニックネーム・スポット・コメント</b> だけです。お出かけ名・メンバー・正確な日時・撮影時刻は公開されません。</div>
+    <div style="padding:0 16px 32px">
+      <button class="btn btn-primary" style="width:100%" onclick="draft.cap=document.getElementById('pub-cap').value;if(!draft.spotId){toast('スポットを選んでください')}else{go({name:'publishConfirm'})}">公開前の確認へ</button>
+    </div>`;
+}
+function pickSpotSheet(){
+  draft.cap = $("#pub-cap")?.value ?? draft.cap;
+  openSheet(`<h3>スポットを選ぶ</h3><p class="desc">投稿は1つのスポットに紐づきます</p>
+    ${SPOTS.slice(0,8).map(s=>`
+      <button class="listrow" style="margin:0 0 10px;width:100%" onclick="draft.spotId='${s.id}';closeSheet();render()">
+        ${mediaHTML(s.pal,s.emoji,"",true)}
+        <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}</div></div>
+      </button>`).join("")}`);
+}
+function rPublishConfirm(){
+  const s = spot(draft.spotId);
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>公開前の確認</h1></div>
+    <div class="notice warn"><b>全体へ公開されます。</b>公開後の編集はできません（削除して再作成できます）。</div>
+    <div class="info-card">
+      <div class="info-row"><span class="k">写真</span><span>${draft.photos.join(" ")}（${draft.photos.length}枚）</span></div>
+      <div class="info-row"><span class="k">スポット</span><span>${esc(s.name)}（${esc(s.area)}）</span></div>
+      <div class="info-row"><span class="k">投稿者</span><span>@${esc(state.user.nickname)}</span></div>
+      <div class="info-row"><span class="k">コメント</span><span>${esc(draft.cap)||"—"}</span></div>
+    </div>
+    <div style="padding:0 16px">
+      <label class="checkline"><input type="checkbox" id="chk-right">写真の権利は自分にあり、他人の顔など被写体への配慮を確認しました</label>
+      <label class="checkline"><input type="checkbox" id="chk-info">個人情報（自宅・車のナンバー等）が写り込んでいないことを確認しました</label>
+    </div>
+    <div style="padding:8px 16px 32px">
+      <button class="btn btn-primary" style="width:100%" onclick="submitPost()">公開を申請する</button>
+      <p style="font-size:11.5px;color:var(--c-text2);margin-top:8px;text-align:center;line-height:1.6">安全確認を通過した後に公開されます（PENDING_MODERATION → PUBLISHED）</p>
+    </div>`;
+}
+function submitPost(){
+  if(!$("#chk-right").checked || !$("#chk-info").checked){ toast("2つの確認項目にチェックしてください"); return; }
+  const p = {id:uid("mp"), spotId:draft.spotId, photos:[...draft.photos], cap:draft.cap, status:"PENDING_MODERATION", likes:0};
+  state.myPosts.unshift(p);
+  commitPop("📮");
+  state.tab="me"; state.stack=[];
+  go({name:"me"}, false);
+  toast("投稿を受け付けました。確認中です（公開までしばらくお待ちください）");
+  // デモ: 数秒後に自動承認
+  setTimeout(()=>{
+    const mp = state.myPosts.find(x=>x.id===p.id);
+    if(mp && mp.status==="PENDING_MODERATION"){ mp.status="PUBLISHED"; if(state.screen.name==="me"||state.screen.name==="myPostDetail") render(); toast("投稿が公開されました 🎉"); }
+  }, 6000);
+}
+
+/* ---------- 自分（PROF-001, IMPACT-002）---------- */
+function rMe(){
+  if(!state.user){
+    return `
+      <div class="navhead"><h1>自分</h1></div>
+      <div class="state-canvas" style="padding-top:90px">
+        <div class="art">👤</div>
+        <div class="t">ログインして始めよう</div>
+        <div class="d">保存・お出かけ・投稿にはログインが必要です。<br>閲覧はこのままでも続けられます。</div>
+        <button class="siwa" style="max-width:280px;margin:0 auto" onclick="requireAuth({label:'ログイン', run:()=>{}})"> Appleでサインイン</button>
+      </div>`;
+  }
+  const totalLikes = state.myPosts.reduce((a,p)=>a+p.likes,0);
+  const totalSaves = state.myPosts.reduce((a,p)=>a+savesForPost(p.id),0);
+  const stBadge = {PENDING_MODERATION:'<span class="badge pending">確認中</span>', PUBLISHED:'<span class="badge published">公開中</span>', REJECTED:'<span class="badge rejected">非承認</span>'};
+  return `
+    <div class="navhead"><h1>自分</h1>
+      <button class="chip" onclick="openSettings()">⚙️ 設定</button></div>
+    <div class="me-head">
+      <div class="av">🌿</div>
+      <div><h2>@${esc(state.user.nickname)}</h2><div class="s">東京を中心にお出かけ中</div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><div class="n">${state.myPosts.filter(p=>p.status==="PUBLISHED").length}</div><div class="l">公開投稿</div></div>
+      <div class="stat"><div class="n">${totalLikes}</div><div class="l">共感された</div></div>
+      <div class="stat"><div class="n">${totalSaves}</div><div class="l">行きたい場所として<br>保存された</div></div>
+    </div>
+    <p style="padding:0 16px 8px;font-size:11px;color:var(--c-text2);line-height:1.6">反応は集計だけをお知らせします。誰が反応したかは表示されません。反応がなくても投稿はあなたの旅の記録として残ります。</p>
+    <div style="padding:0 16px 8px">
+      <button class="btn btn-primary" style="width:100%" onclick="startPublish()">📣 スポットを投稿する</button>
+    </div>
+    <div class="section-title">自分の投稿</div>
+    ${state.myPosts.length ? `<div class="mygrid">${state.myPosts.map(p=>{const s=spot(p.spotId);return `
+      <button class="gridcard" style="text-align:left" onclick="go({name:'myPostDetail',id:'${p.id}'})">
+        <div class="media r11" style="background:linear-gradient(150deg,${s.pal[0]},${s.pal[1]})"><div class="ph"><span class="emoji" style="font-size:40px">${p.photos[0]}</span></div><div class="scrim"></div></div>
+        <div class="t">${esc(s.name)}</div>
+        <div class="s">${stBadge[p.status]||""}</div>
+      </button>`}).join("")}</div>`
+    : `<div class="state-canvas" style="padding:24px 32px 40px">
+        <div class="art">📣</div><div class="t">まだ投稿がありません</div>
+        <div class="d">カメラロールやお出かけの写真から、<br>おすすめスポットを共有できます</div>
+      </div>`}
+    <div class="section-title">思い出</div>
+    <p style="padding:0 16px 24px;font-size:12.5px;color:var(--c-text2);line-height:1.7">過去のお出かけのアルバムは「お出かけ」タブから見られます。端末内の写真はいつでも無料で見返せます。</p>`;
+}
+function rMyPostDetail(sc){
+  const p = state.myPosts.find(x=>x.id===sc.id);
+  if(!p) return rMe();
+  const s = spot(p.spotId);
+  const saves = savesForPost(p.id);
+  const stText = {PENDING_MODERATION:"確認中：安全確認を通過すると公開されます", PUBLISHED:"公開中", REJECTED:"非承認：ガイドラインをご確認のうえ再作成できます"};
+  return `
+    <div class="navhead"><button class="back" onclick="back()">←</button><h1>自分の投稿</h1></div>
+    <div style="padding:0 16px">
+      <div class="media r45" style="background:linear-gradient(150deg,${s.pal[0]},${s.pal[1]})"><div class="ph"><span class="emoji">${p.photos[0]}</span></div><div class="scrim"></div></div>
+      <div style="margin:12px 0 4px">${{PENDING_MODERATION:'<span class="badge pending">確認中</span>',PUBLISHED:'<span class="badge published">公開中</span>',REJECTED:'<span class="badge rejected">非承認</span>'}[p.status]}</div>
+      <p style="font-size:12.5px;color:var(--c-text2)">${stText[p.status]}</p>
+      <p style="font-size:14px;line-height:1.8;margin:10px 0">${esc(p.cap)||""}</p>
+    </div>
+    <div class="section-title">この投稿への反応</div>
+    <div class="stat-row">
+      <div class="stat"><div class="n">🤍 ${p.likes}</div><div class="l">共感された</div></div>
+      <div class="stat"><div class="n">🔖 ${saves}</div><div class="l">行きたい場所として<br>保存された</div></div>
+    </div>
+    <div class="notice">「保存された数」は、この投稿をきっかけにスポットが保存された件数です。スポット詳細から直接保存された分は含まれません（ATTR-002）</div>
+    <button class="listrow" onclick="go({name:'spotDetail',id:'${s.id}'})">
+      ${mediaHTML(s.pal,s.emoji,"",true)}
+      <div class="b"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.area)}</div></div><span class="chev">›</span></button>
+    <div style="padding:8px 16px 32px">
+      <button class="btn" style="width:100%;background:#FBEBEB;color:var(--c-danger)" onclick="deleteMyPost('${p.id}')">🗑 投稿を削除する</button>
+      <p style="font-size:11px;color:var(--c-text2);margin-top:8px;text-align:center">公開後の編集はできません。修正する場合は削除して再作成してください</p>
+    </div>`;
+}
+function deleteMyPost(pid){
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">投稿を削除しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">投稿と公開画像は24時間以内に削除され、この投稿へのいいね・保存の帰属は無効になります。この操作は取り消せません。</p>
+    <button class="btn" style="width:100%;background:var(--c-danger);color:#fff;margin-bottom:8px" onclick="closeSheet();(function(){
+      state.myPosts=state.myPosts.filter(x=>x.id!=='${pid}');
+      state.bookmarks.forEach(b=>{if(b.sourcePostId==='${pid}')b.sourcePostId=null});
+      back();toast('削除を受け付けました（帰属集計も再計算されます）')})()">削除する</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">やめる</button>`);
+}
+function openSettings(){
+  openSheet(`
+    <h3>設定</h3>
+    <div class="settings-list" style="margin:12px 0 0;box-shadow:none;border:1px solid var(--c-line)">
+      <button onclick="closeSheet();toast('ニックネームは7日間に1回まで変更できます')">✏️ ニックネームを変更<span class="chev">›</span></button>
+      <button onclick="closeSheet();toast('ブロック中のユーザーはいません')">🚫 ブロックしたユーザー<span class="chev">›</span></button>
+      <button onclick="closeSheet();toast('通知はMVPでは提供していません（アプリ内でお知らせします）')">🔔 通知<span class="chev">›</span></button>
+      <button onclick="closeSheet();toast('利用規約・プライバシーポリシーを表示します（モック）')">📄 規約・ポリシー<span class="chev">›</span></button>
+      <button class="danger" onclick="closeSheet();confirmDeleteAccount()">アカウントを削除<span class="chev">›</span></button>
+    </div>
+    <button class="link-ghost" onclick="closeSheet()">閉じる</button>`);
+}
+function confirmDeleteAccount(){
+  openModal(`
+    <h3 style="font-size:17px;font-weight:800;margin-bottom:8px">アカウントを削除しますか？</h3>
+    <p style="font-size:13px;color:var(--c-text2);line-height:1.7;margin-bottom:16px">・すぐにログインと書き込みが停止されます<br>・投稿・写真・保存は30日以内に削除されます<br>・参加中のお出かけはOWNER移譲または削除されます<br><br>この操作は取り消せません。</p>
+    <button class="btn" style="width:100%;background:var(--c-danger);color:#fff;margin-bottom:8px" onclick="closeSheet();resetAll();toast('アカウント削除を受け付けました')">削除する</button>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeSheet()">やめる</button>`);
+}
+function resetAll(){
+  state.user=null; state.bookmarks=[]; state.likes=new Set(); state.myPosts=[]; state.outings=[];
+  state.tab="home"; state.stack=[]; state.screen={name:"home"};
+  render();
+}
+
+/* ---------- 同意・ニックネーム（AUTH-003, PROF-001）---------- */
+function rConsent(){
+  return `
+    <div class="auth-full">
+      <div class="logo">🗻</div>
+      <h2>ようこそ</h2>
+      <p class="lead">スポット（仮称）は18歳以上の方がご利用いただけます。<br>ご利用には以下への同意が必要です。</p>
+      <div class="settings-list" style="margin:0 0 20px">
+        <button onclick="toast('利用規約を表示します（モック）')">📄 利用規約<span class="chev">›</span></button>
+        <button onclick="toast('プライバシーポリシーを表示します（モック）')">🔒 プライバシーポリシー<span class="chev">›</span></button>
+        <button onclick="toast('コミュニティガイドラインを表示します（モック）')">🤝 コミュニティガイドライン<span class="chev">›</span></button>
+      </div>
+      <label class="checkline" style="padding:0 4px 16px"><input type="checkbox" id="chk-age">私は18歳以上で、上記すべてに同意します</label>
+      <button class="btn btn-primary" style="width:100%" onclick="if($('#chk-age').checked){agreeConsent()}else{toast('同意のチェックが必要です')}">同意して続ける</button>
+      <button class="link-ghost" onclick="state.pendingIntent=null;state.stack=[];state.screen={name:state.tab};render()">同意しない（閲覧のみ続ける）</button>
+    </div>`;
+}
+function rNickname(){
+  return `
+    <div class="auth-full">
+      <div class="logo">🏷️</div>
+      <h2>ニックネームを決めよう</h2>
+      <p class="lead">公開投稿に表示される名前です（2〜20文字）。<br>あとから変更できます（7日間に1回まで）。</p>
+      <div class="field" style="margin:0 0 16px">
+        <input type="text" id="nick-input" placeholder="例: たびのすけ" maxlength="20" style="text-align:center;font-size:17px">
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="finishAuth()">はじめる</button>
+    </div>`;
+}
+
+/* ---------- アルバム画面（未使用の互換用）---------- */
+function rAlbum(){ return rOutingList(); }
+
+/* 起動 */
+window.$ = $;
+render();
+</script>
+</body>
+</html>
